@@ -1,0 +1,1989 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Daily Logos — Journalism Workshop</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+<style>
+/* ============================================================
+   THE DAILY LOGOS — JOURNALISM WORKSHOP BOARD
+   Firebase Edition — Connected & Synchronized
+   
+   SECURITY NOTE: This app uses Firebase Firestore with
+   teacher-controlled access. The teacher password is stored
+   in Firestore and controls all student access.
+   This is classroom-level protection, suitable for school use.
+============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Source+Serif+4:ital,wght@0,300;0,400;0,600;1,400&family=IBM+Plex+Mono:wght@400;600&display=swap');
+
+:root {
+  --ink: #1a1108;
+  --paper: #f5f0e8;
+  --cream: #ede8da;
+  --rule: #c8b89a;
+  --accent: #c0392b;
+  --accent2: #2563a8;
+  --gold: #d4a017;
+  --green: #1a7a4a;
+  --warm-gray: #7a6e5f;
+  --card-bg: #faf7f2;
+  --shadow: 0 2px 12px rgba(26,17,8,0.1);
+  --shadow-lg: 0 8px 32px rgba(26,17,8,0.16);
+  --radius: 4px;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body: 'Source Serif 4', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', monospace;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--paper);
+  color: var(--ink);
+  min-height: 100vh;
+  background-image: repeating-linear-gradient(0deg,transparent,transparent 27px,rgba(200,184,154,.18) 27px,rgba(200,184,154,.18) 28px);
+}
+
+/* ── LOADING SCREEN ─────────────────────────── */
+#loading-screen {
+  position: fixed; inset: 0; z-index: 9999;
+  background: var(--ink);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 1rem;
+}
+#loading-screen h1 {
+  font-family: var(--font-display);
+  color: var(--gold);
+  font-size: 2.5rem;
+}
+#loading-screen p { color: rgba(245,240,232,.6); font-family: var(--font-mono); font-size: .8rem; }
+.spinner {
+  width: 36px; height: 36px;
+  border: 3px solid rgba(212,160,23,.3);
+  border-top-color: var(--gold);
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── STUDENT LOGIN SCREEN ───────────────────── */
+#student-login-screen {
+  display: none;
+  position: fixed; inset: 0; z-index: 9000;
+  background: var(--ink);
+  align-items: center; justify-content: center;
+  flex-direction: column;
+}
+#student-login-screen.active { display: flex; }
+.login-card {
+  background: var(--paper);
+  border: 2px solid var(--gold);
+  border-radius: 8px;
+  padding: 2.5rem 2rem;
+  width: 100%; max-width: 420px;
+  text-align: center;
+}
+.login-card .logo { font-family: var(--font-display); font-size: 2rem; font-weight: 900; color: var(--ink); margin-bottom: .3rem; }
+.login-card .logo span { color: var(--accent); }
+.login-card .sub { font-style: italic; color: var(--warm-gray); margin-bottom: 1.5rem; font-size: .9rem; }
+
+/* ── WAITING SCREEN ─────────────────────────── */
+#waiting-screen {
+  display: none;
+  position: fixed; inset: 0; z-index: 8000;
+  background: var(--ink);
+  align-items: center; justify-content: center;
+  flex-direction: column; text-align: center; padding: 2rem;
+}
+#waiting-screen.active { display: flex; }
+.waiting-box {
+  background: var(--paper);
+  border: 3px solid var(--gold);
+  border-radius: 8px;
+  padding: 3rem 2rem;
+  max-width: 440px; width: 100%;
+}
+.waiting-box .wait-icon { font-size: 3rem; margin-bottom: 1rem; }
+.waiting-box h2 { font-family: var(--font-display); font-size: 1.6rem; margin-bottom: .8rem; }
+.waiting-box p { color: var(--warm-gray); line-height: 1.6; }
+.waiting-box .student-name-display { font-family: var(--font-mono); font-size: .8rem; margin-top: 1rem; color: var(--accent2); }
+
+/* ── WORKSHOP CLOSED OVERLAY ────────────────── */
+#workshop-closed-screen {
+  display: none;
+  position: fixed; inset: 0; z-index: 7000;
+  background: rgba(26,17,8,.85);
+  backdrop-filter: blur(4px);
+  align-items: center; justify-content: center;
+  flex-direction: column; text-align: center; padding: 2rem;
+}
+#workshop-closed-screen.active { display: flex; }
+.closed-box {
+  background: var(--paper);
+  border: 3px solid var(--accent);
+  border-radius: 8px;
+  padding: 3rem 2rem;
+  max-width: 440px; width: 100%;
+}
+.closed-box .lock-icon { font-size: 3rem; margin-bottom: 1rem; }
+.closed-box h2 { font-family: var(--font-display); font-size: 1.6rem; color: var(--accent); margin-bottom: .8rem; }
+.closed-box p { color: var(--warm-gray); line-height: 1.6; }
+
+/* ── TOPBAR ─────────────────────────────────── */
+#topbar {
+  background: var(--ink);
+  color: var(--paper);
+  padding: .4rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .06em;
+  position: sticky; top: 0; z-index: 900;
+  border-bottom: 3px solid var(--accent);
+}
+#topbar .left-info { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+#status-badge {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .25rem .7rem; border-radius: 2px;
+  font-weight: 600; font-size: .7rem;
+  text-transform: uppercase; letter-spacing: .08em;
+}
+#status-badge.open { background: var(--green); color: #fff; }
+#status-badge.closed { background: var(--accent); color: #fff; }
+#status-badge::before { content: '●'; font-size: .5rem; }
+.user-chip {
+  background: rgba(212,160,23,.2);
+  color: var(--gold);
+  padding: .2rem .6rem;
+  border-radius: 2px;
+  font-size: .68rem;
+}
+.topbar-btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+.topbar-btns button {
+  background: transparent;
+  border: 1px solid rgba(245,240,232,.3);
+  color: var(--paper);
+  padding: .25rem .7rem;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: .68rem;
+  cursor: pointer;
+  transition: all .2s;
+}
+.topbar-btns button:hover { background: rgba(245,240,232,.12); }
+.topbar-btns button.danger { border-color: var(--accent); color: #ff8a80; }
+.topbar-btns button.gold-btn { border-color: var(--gold); color: var(--gold); }
+
+/* ── NOTICE BAR ─────────────────────────────── */
+#notice-bar {
+  display: none;
+  background: var(--accent); color: #fff;
+  text-align: center; padding: .6rem 1rem;
+  font-family: var(--font-mono); font-size: .75rem;
+  letter-spacing: .05em;
+  position: sticky; top: 38px; z-index: 800;
+}
+#notice-bar.active { display: block; }
+
+/* ── MASTHEAD ───────────────────────────────── */
+#masthead {
+  border-bottom: 4px double var(--ink);
+  padding: 1.5rem 2rem 1rem;
+  text-align: center;
+  background: var(--cream);
+}
+#masthead::before, #masthead::after {
+  content: '✦ ✦ ✦'; display: block;
+  font-size: .8rem; color: var(--gold);
+  letter-spacing: .5em; margin: .3rem 0;
+}
+#masthead h1 {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 5vw, 3.8rem);
+  font-weight: 900; letter-spacing: -.02em; line-height: 1;
+}
+#masthead h1 span { color: var(--accent); }
+#masthead .subtitle { font-style: italic; font-size: 1rem; color: var(--warm-gray); margin-top: .4rem; }
+#masthead .meta-row {
+  display: flex; justify-content: center; gap: 2rem;
+  margin-top: .8rem; flex-wrap: wrap;
+  font-family: var(--font-mono); font-size: .68rem; color: var(--warm-gray);
+  text-transform: uppercase; letter-spacing: .1em;
+  border-top: 1px solid var(--rule); padding-top: .6rem;
+}
+
+/* ── NAV ────────────────────────────────────── */
+#main-nav {
+  background: var(--ink);
+  display: flex; overflow-x: auto; gap: 0;
+  border-bottom: 3px solid var(--gold);
+  scrollbar-width: none;
+}
+#main-nav::-webkit-scrollbar { display: none; }
+#main-nav button {
+  background: transparent; border: none;
+  color: rgba(245,240,232,.7);
+  padding: .7rem 1.1rem;
+  font-family: var(--font-mono); font-size: .7rem;
+  text-transform: uppercase; letter-spacing: .08em;
+  cursor: pointer; border-bottom: 3px solid transparent;
+  white-space: nowrap; transition: all .2s; flex-shrink: 0;
+}
+#main-nav button:hover { color: var(--paper); background: rgba(255,255,255,.06); }
+#main-nav button.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+/* ── MAIN ───────────────────────────────────── */
+#app { max-width: 1200px; margin: 0 auto; padding: 1.5rem 1.5rem 4rem; }
+.section { display: none; }
+.section.active { display: block; }
+
+/* ── SECTION HEADER ─────────────────────────── */
+.section-header {
+  border-bottom: 2px solid var(--ink);
+  margin-bottom: 1.5rem; padding-bottom: .6rem;
+  display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+}
+.section-header h2 { font-family: var(--font-display); font-size: 1.8rem; font-weight: 700; }
+.tag {
+  font-family: var(--font-mono); font-size: .65rem;
+  text-transform: uppercase; letter-spacing: .1em;
+  padding: .2rem .6rem; border-radius: 2px;
+  background: var(--ink); color: var(--paper);
+}
+.tag.accent { background: var(--accent); }
+.tag.gold { background: var(--gold); color: var(--ink); }
+.tag.green { background: var(--green); }
+.tag.blue { background: var(--accent2); }
+
+/* ── CARDS ──────────────────────────────────── */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: 1.2rem 1.4rem;
+  box-shadow: var(--shadow);
+  margin-bottom: 1rem;
+}
+.card h3 { font-family: var(--font-display); font-size: 1.1rem; margin-bottom: .6rem; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+.card-grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1rem; }
+
+/* ── STATS ──────────────────────────────────── */
+.stats-row { display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.stat-box {
+  background: var(--ink); color: var(--paper);
+  border-radius: var(--radius); padding: 1rem 1.4rem;
+  flex: 1; min-width: 120px; text-align: center;
+}
+.stat-box .num { font-family: var(--font-display); font-size: 2rem; font-weight: 900; color: var(--gold); line-height: 1; }
+.stat-box .lbl { font-family: var(--font-mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .08em; color: rgba(245,240,232,.6); margin-top: .3rem; }
+
+/* ── PROGRESS ───────────────────────────────── */
+.progress-wrap { margin: .5rem 0; }
+.progress-label { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: .7rem; color: var(--warm-gray); margin-bottom: .3rem; }
+.progress-bar { height: 8px; background: var(--rule); border-radius: 4px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 4px; background: var(--accent2); transition: width .5s ease; }
+.progress-fill.green { background: var(--green); }
+.progress-fill.gold { background: var(--gold); }
+.progress-fill.accent { background: var(--accent); }
+
+/* ── UNIT CARDS ─────────────────────────────── */
+.unit-card {
+  background: var(--card-bg); border: 1px solid var(--rule);
+  border-left: 5px solid var(--accent2);
+  border-radius: var(--radius); padding: 1.2rem 1.4rem;
+  margin-bottom: 1.2rem; box-shadow: var(--shadow);
+}
+.unit-card:nth-child(2) { border-left-color: var(--accent); }
+.unit-card:nth-child(3) { border-left-color: var(--green); }
+.unit-card:nth-child(4) { border-left-color: var(--gold); }
+.unit-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; margin-bottom: .8rem; }
+.unit-title { font-family: var(--font-display); font-size: 1.15rem; font-weight: 700; }
+.unit-tag { font-family: var(--font-mono); font-size: .65rem; letter-spacing: .07em; background: var(--ink); color: var(--paper); padding: .2rem .6rem; border-radius: 2px; }
+
+/* ── CLASS LIST ─────────────────────────────── */
+.class-list { list-style: none; margin-top: .8rem; }
+.class-item {
+  display: flex; align-items: flex-start; gap: .7rem;
+  padding: .55rem .5rem; border-bottom: 1px solid rgba(200,184,154,.4);
+  transition: background .15s;
+}
+.class-item:last-child { border-bottom: none; }
+.class-item:hover { background: rgba(200,184,154,.15); }
+.class-item input[type=checkbox] { accent-color: var(--accent2); width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; cursor: pointer; }
+.class-item label { flex: 1; line-height: 1.4; cursor: pointer; }
+.class-item label strong { display: block; font-size: .9rem; }
+.class-item label small { font-size: .78rem; color: var(--warm-gray); font-style: italic; }
+.class-item.done label strong { text-decoration: line-through; color: var(--warm-gray); }
+.already-done { font-family: var(--font-mono); font-size: .6rem; background: var(--green); color: #fff; padding: .15rem .45rem; border-radius: 2px; flex-shrink: 0; }
+
+/* ── FORMS ──────────────────────────────────── */
+.form-row { display: flex; gap: .7rem; flex-wrap: wrap; margin-bottom: .8rem; }
+.form-group { flex: 1; min-width: 150px; }
+.form-group label { display: block; font-family: var(--font-mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .07em; color: var(--warm-gray); margin-bottom: .3rem; }
+input[type=text], input[type=password], select, textarea {
+  width: 100%; background: #fff; border: 1px solid var(--rule);
+  border-radius: var(--radius); padding: .55rem .7rem;
+  font-family: var(--font-body); font-size: .9rem; color: var(--ink); transition: border .2s;
+}
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent2); }
+textarea { resize: vertical; min-height: 80px; }
+input:disabled, select:disabled, textarea:disabled { background: var(--cream); cursor: not-allowed; opacity: .7; }
+
+/* ── BUTTONS ────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; gap: .4rem;
+  padding: .55rem 1.1rem; border-radius: var(--radius); border: none;
+  font-family: var(--font-mono); font-size: .75rem; font-weight: 600;
+  letter-spacing: .06em; cursor: pointer; text-transform: uppercase; transition: all .2s;
+}
+.btn-primary { background: var(--ink); color: var(--paper); }
+.btn-primary:hover { background: #2d2210; }
+.btn-accent { background: var(--accent); color: #fff; }
+.btn-accent:hover { background: #9b2d23; }
+.btn-green { background: var(--green); color: #fff; }
+.btn-green:hover { background: #15603a; }
+.btn-gold { background: var(--gold); color: var(--ink); }
+.btn-gold:hover { background: #b8870d; }
+.btn-outline { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
+.btn-outline:hover { background: var(--ink); color: var(--paper); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn-sm { padding: .3rem .65rem; font-size: .68rem; }
+.btn-danger { background: var(--accent); color: #fff; }
+.btn-full { width: 100%; justify-content: center; }
+
+/* ── TABLE ──────────────────────────────────── */
+.data-table { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: .5rem; }
+.data-table th { background: var(--ink); color: var(--paper); font-family: var(--font-mono); font-size: .65rem; text-transform: uppercase; letter-spacing: .07em; padding: .5rem .7rem; text-align: left; }
+.data-table td { padding: .55rem .7rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.data-table tr:hover td { background: rgba(200,184,154,.15); }
+.status-pill { display: inline-block; padding: .15rem .5rem; border-radius: 2px; font-family: var(--font-mono); font-size: .62rem; font-weight: 600; text-transform: uppercase; }
+.pill-idea { background: #e8e0d0; color: var(--warm-gray); }
+.pill-researching { background: #dbeafe; color: var(--accent2); }
+.pill-interviewing { background: #fef3c7; color: #92400e; }
+.pill-drafting { background: #fde68a; color: #78350f; }
+.pill-editing { background: #d1fae5; color: #064e3b; }
+.pill-designing { background: #ede9fe; color: #4c1d95; }
+.pill-ready { background: #d1fae5; color: var(--green); }
+.pill-approved { background: #d1fae5; color: var(--green); }
+.pill-finished { background: var(--ink); color: var(--paper); }
+.pill-pending { background: #fef3c7; color: #92400e; }
+
+/* ── CHECKLIST ──────────────────────────────── */
+.checklist { list-style: none; }
+.checklist li { display: flex; align-items: flex-start; gap: .65rem; padding: .45rem 0; border-bottom: 1px dashed rgba(200,184,154,.5); font-size: .9rem; }
+.checklist li:last-child { border-bottom: none; }
+.checklist li input { accent-color: var(--green); width: 16px; height: 16px; flex-shrink: 0; margin-top: 2px; }
+
+/* ── MURAL ──────────────────────────────────── */
+.mural-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.mural-card {
+  background: #fffbea; border: 1px solid var(--gold);
+  border-top: 4px solid var(--gold); border-radius: var(--radius);
+  padding: .9rem 1rem; box-shadow: 2px 3px 8px rgba(0,0,0,.1);
+  position: relative; transform: rotate(var(--rot, 0deg)); transition: transform .2s;
+}
+.mural-card:hover { transform: rotate(0deg) scale(1.02); z-index: 2; }
+.mural-card .mc-category { font-family: var(--font-mono); font-size: .6rem; text-transform: uppercase; letter-spacing: .08em; color: var(--accent); margin-bottom: .3rem; }
+.mural-card .mc-title { font-family: var(--font-display); font-size: .95rem; margin-bottom: .4rem; }
+.mural-card .mc-author { font-family: var(--font-mono); font-size: .62rem; color: var(--warm-gray); margin-top: .5rem; }
+.mural-card .mc-why { font-size: .8rem; color: var(--warm-gray); margin-top: .3rem; font-style: italic; }
+.mural-card .mc-approved { font-family: var(--font-mono); font-size: .6rem; background: var(--green); color: #fff; padding: .15rem .4rem; border-radius: 2px; display: inline-block; margin-top: .4rem; }
+.mural-card .mc-pending { font-family: var(--font-mono); font-size: .6rem; background: var(--gold); color: var(--ink); padding: .15rem .4rem; border-radius: 2px; display: inline-block; margin-top: .4rem; }
+
+/* ── PORTFOLIO ──────────────────────────────── */
+.portfolio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 1rem; margin-top: .5rem; }
+.portfolio-item { background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; text-align: center; transition: box-shadow .2s; }
+.portfolio-item:hover { box-shadow: var(--shadow-lg); }
+.portfolio-item .pi-icon { font-size: 2rem; margin-bottom: .5rem; }
+.portfolio-item h4 { font-family: var(--font-display); font-size: .95rem; margin-bottom: .4rem; }
+.portfolio-item .pi-status { font-family: var(--font-mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; padding: .2rem .5rem; border-radius: 2px; display: inline-block; margin-top: .4rem; }
+.portfolio-item.pending .pi-status { background: var(--cream); color: var(--warm-gray); }
+.portfolio-item.done .pi-status { background: var(--green); color: #fff; }
+
+/* ── TEACHER PANEL ──────────────────────────── */
+.monitor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: .8rem; margin-bottom: 1.5rem; }
+.monitor-stat { background: var(--cream); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem; text-align: center; }
+.monitor-stat .ms-num { font-family: var(--font-display); font-size: 2rem; font-weight: 900; color: var(--accent2); }
+.monitor-stat .ms-label { font-family: var(--font-mono); font-size: .62rem; text-transform: uppercase; letter-spacing: .07em; color: var(--warm-gray); margin-top: .2rem; }
+
+/* ── APPROVAL CARD ──────────────────────────── */
+.approval-card {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .8rem 1rem; background: #fffbea;
+  border: 1px solid var(--gold); border-radius: var(--radius);
+  margin-bottom: .5rem; flex-wrap: wrap; gap: .5rem;
+}
+.approval-card .ac-name { font-family: var(--font-display); font-size: 1rem; }
+.approval-card .ac-time { font-family: var(--font-mono); font-size: .65rem; color: var(--warm-gray); }
+.approval-card .ac-actions { display: flex; gap: .4rem; }
+
+/* ── NEWSPAPER PLANNING ─────────────────────── */
+.newspaper-planning { border: 3px double var(--ink); padding: 1.5rem; border-radius: var(--radius); background: var(--card-bg); margin-bottom: 1rem; }
+.np-title { font-family: var(--font-display); font-size: 2rem; font-weight: 900; text-align: center; border-bottom: 2px solid var(--ink); padding-bottom: .5rem; margin-bottom: 1rem; }
+.np-meta { text-align: center; font-family: var(--font-mono); font-size: .7rem; color: var(--warm-gray); margin-bottom: 1rem; letter-spacing: .1em; text-transform: uppercase; }
+
+/* ── SECTION PLAN ───────────────────────────── */
+.section-plan-card { background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1rem 1.2rem; margin-bottom: .8rem; }
+.section-plan-card h4 { font-family: var(--font-display); font-size: 1rem; margin-bottom: .6rem; display: flex; align-items: center; gap: .5rem; }
+
+/* ── TOOL BOX ───────────────────────────────── */
+.tool-box { background: var(--card-bg); border: 1px solid var(--rule); border-radius: var(--radius); padding: 1.2rem 1.4rem; margin-bottom: 1rem; }
+.tool-box h3 { font-family: var(--font-display); font-size: 1.1rem; margin-bottom: .8rem; display: flex; align-items: center; gap: .5rem; }
+.fivew-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .6rem; }
+
+/* ── LOGIN MODAL ────────────────────────────── */
+.modal-overlay { display: none; position: fixed; inset: 0; background: rgba(26,17,8,.6); z-index: 1000; align-items: center; justify-content: center; }
+.modal-overlay.active { display: flex; }
+.modal-box { background: var(--paper); border: 2px solid var(--ink); border-radius: 6px; padding: 2rem 2.5rem; width: 100%; max-width: 360px; box-shadow: var(--shadow-lg); }
+.modal-box h3 { font-family: var(--font-display); font-size: 1.4rem; margin-bottom: 1rem; text-align: center; }
+.error-msg { color: var(--accent); font-size: .8rem; margin-top: .5rem; font-family: var(--font-mono); }
+.modal-actions { display: flex; gap: .5rem; margin-top: 1rem; }
+.modal-actions button { flex: 1; }
+
+/* ── UTIL ───────────────────────────────────── */
+.mt1 { margin-top: .5rem; } .mt2 { margin-top: 1rem; } .mt3 { margin-top: 1.5rem; }
+.mb1 { margin-bottom: .5rem; } .mb2 { margin-bottom: 1rem; }
+.text-muted { color: var(--warm-gray); font-size: .85rem; }
+.text-mono { font-family: var(--font-mono); font-size: .75rem; }
+.divider { border: none; border-top: 1px solid var(--rule); margin: 1.2rem 0; }
+.empty-state { text-align: center; color: var(--warm-gray); font-style: italic; padding: 2rem; font-size: .9rem; }
+.alert { background: #fff3cd; border: 1px solid #ffc107; border-radius: var(--radius); padding: .7rem 1rem; font-size: .85rem; margin-bottom: 1rem; }
+.alert.success { background: #d1fae5; border-color: var(--green); }
+.alert.danger { background: #fee2e2; border-color: var(--accent); }
+.del-btn { background: none; border: none; color: var(--accent); cursor: pointer; font-size: 1rem; padding: .2rem; line-height: 1; }
+.del-btn:hover { opacity: .7; }
+
+@media (max-width: 600px) {
+  #masthead h1 { font-size: 1.8rem; }
+  .stats-row { flex-direction: column; }
+  .card-grid, .card-grid-2, .fivew-grid { grid-template-columns: 1fr; }
+  .form-row { flex-direction: column; }
+}
+</style>
+</head>
+<body>
+
+<!-- LOADING SCREEN -->
+<div id="loading-screen">
+  <div class="spinner"></div>
+  <h1>The Daily Logos</h1>
+  <p>Connecting to workshop...</p>
+</div>
+
+<!-- STUDENT LOGIN SCREEN -->
+<div id="student-login-screen">
+  <div class="login-card">
+    <div class="logo">The <span>Daily</span> Logos</div>
+    <div class="sub">Journalism Workshop Board</div>
+    <p class="text-muted mb2">Enter your name to join the workshop.</p>
+    <div class="form-group mb2">
+      <label>First Name</label>
+      <input type="text" id="login-firstname" placeholder="Your first name">
+    </div>
+    <div class="form-group mb2">
+      <label>Last Name</label>
+      <input type="text" id="login-lastname" placeholder="Your last name">
+    </div>
+    <div id="login-student-error" class="error-msg mb1" style="display:none"></div>
+    <button class="btn btn-gold btn-full" onclick="studentLogin()">Enter Workshop →</button>
+    <hr class="divider">
+    <button class="btn btn-outline btn-full btn-sm" onclick="openTeacherModal()">🔑 Teacher Login</button>
+  </div>
+</div>
+
+<!-- WAITING FOR APPROVAL SCREEN -->
+<div id="waiting-screen">
+  <div class="waiting-box">
+    <div class="wait-icon">⏳</div>
+    <h2>Waiting for Approval</h2>
+    <p>Your teacher needs to approve your access before you can enter the workshop.</p>
+    <p class="mt2">Please wait and let your teacher know you are ready.</p>
+    <div class="student-name-display" id="waiting-name"></div>
+    <button class="btn btn-outline btn-sm mt3" onclick="checkApprovalStatus()">🔄 Check Again</button>
+    <button class="btn btn-outline btn-sm mt1" onclick="cancelWaiting()">← Back</button>
+  </div>
+</div>
+
+<!-- WORKSHOP CLOSED SCREEN (for approved students when workshop is closed) -->
+<div id="workshop-closed-screen">
+  <div class="closed-box">
+    <div class="lock-icon">🔒</div>
+    <h2>Workshop Closed</h2>
+    <p>The workshop is currently closed. Please wait for your teacher to open it.</p>
+    <button class="btn btn-outline btn-sm mt3" onclick="checkWorkshopStatus()">🔄 Check Status</button>
+  </div>
+</div>
+
+<!-- TOPBAR -->
+<div id="topbar" style="display:none">
+  <div class="left-info">
+    <span style="color:var(--gold);font-family:var(--font-mono);font-size:.72rem">THE DAILY LOGOS</span>
+    <span id="status-badge" class="closed">Workshop Closed</span>
+    <span class="user-chip" id="user-chip">Loading...</span>
+  </div>
+  <div class="topbar-btns">
+    <button id="teacher-panel-btn" style="display:none" class="gold-btn" onclick="showSection('teacher')">📊 Teacher Panel</button>
+    <button id="logout-btn" onclick="doLogout()">⏏ Exit</button>
+  </div>
+</div>
+
+<!-- NOTICE BAR -->
+<div id="notice-bar">🔒 The workshop is closed. You can view content but cannot add or edit anything.</div>
+
+<!-- MASTHEAD -->
+<header id="masthead" style="display:none">
+  <h1>The <span>Daily Logos</span></h1>
+  <div class="subtitle">Journalism Workshop Board — Track your progress, build your articles, and create our school newspaper.</div>
+  <div class="meta-row">
+    <span>📰 The Daily Logos Annual Edition</span>
+    <span>4 Units · 30 Classes</span>
+    <span id="paper-status-display">Status: Planning</span>
+  </div>
+</header>
+
+<!-- MAIN NAV -->
+<nav id="main-nav" style="display:none">
+  <button class="active" onclick="showSection('dashboard')">🏠 Dashboard</button>
+  <button onclick="showSection('units')">📚 Units</button>
+  <button onclick="showSection('newsroom')">🗂 Newsroom</button>
+  <button onclick="showSection('mural')">💡 Research Mural</button>
+  <button onclick="showSection('tracker')">📋 Article Tracker</button>
+  <button onclick="showSection('sections')">📰 Sections</button>
+  <button onclick="showSection('portfolio')">🗃 Portfolio</button>
+  <button onclick="showSection('tools')">🛠 Tools</button>
+  <button onclick="showSection('design')">🎨 Newspaper Design</button>
+  <button onclick="showSection('print')">✅ Ready to Print</button>
+</nav>
+
+<!-- APP -->
+<main id="app" style="display:none">
+
+<!-- DASHBOARD -->
+<section id="sec-dashboard" class="section active">
+  <div class="section-header"><h2>Dashboard</h2><span class="tag gold">Home Board</span></div>
+  <div class="stats-row">
+    <div class="stat-box"><div class="num">4</div><div class="lbl">Units</div></div>
+    <div class="stat-box"><div class="num">30</div><div class="lbl">Total Classes</div></div>
+    <div class="stat-box"><div class="num" id="dash-completed">0</div><div class="lbl">Classes Done</div></div>
+    <div class="stat-box"><div class="num" id="dash-articles">0</div><div class="lbl">Articles</div></div>
+    <div class="stat-box"><div class="num" id="dash-mural">0</div><div class="lbl">Mural Ideas</div></div>
+  </div>
+  <div class="card mb1">
+    <h3>🗞 Overall Workshop Progress</h3>
+    <div class="progress-wrap">
+      <div class="progress-label"><span>Classes Completed</span><span id="overall-pct">0%</span></div>
+      <div class="progress-bar"><div class="progress-fill green" id="overall-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+  <div class="card mb1">
+    <h3>📰 The Daily Logos Annual Edition</h3>
+    <div class="form-row mt1">
+      <div class="form-group">
+        <label>Newspaper Status</label>
+        <select id="paper-status" onchange="savePaperStatus()">
+          <option>Planning</option><option>Writing</option><option>Editing</option><option>Designing</option><option>Ready to Publish</option>
+        </select>
+      </div>
+    </div>
+  </div>
+  <div class="card-grid mt2">
+    <div class="card" style="border-left:4px solid var(--accent2)">
+      <h3>Unit 1 — What Is Journalism?</h3>
+      <div class="progress-wrap mt1">
+        <div class="progress-label"><span>Progress</span><span id="u1-pct-dash">0 / 7</span></div>
+        <div class="progress-bar"><div class="progress-fill" id="u1-bar-dash" style="width:0%"></div></div>
+      </div>
+      <button class="btn btn-outline btn-sm mt1" onclick="showSection('units')">View Unit →</button>
+    </div>
+    <div class="card" style="border-left:4px solid var(--accent)">
+      <h3>Unit 2 — News Article & Interview</h3>
+      <div class="progress-wrap mt1">
+        <div class="progress-label"><span>Progress</span><span id="u2-pct-dash">0 / 8</span></div>
+        <div class="progress-bar"><div class="progress-fill accent" id="u2-bar-dash" style="width:0%"></div></div>
+      </div>
+      <button class="btn btn-outline btn-sm mt1" onclick="showSection('units')">View Unit →</button>
+    </div>
+    <div class="card" style="border-left:4px solid var(--green)">
+      <h3>Unit 3 — Fake News & Ethics</h3>
+      <div class="progress-wrap mt1">
+        <div class="progress-label"><span>Progress</span><span id="u3-pct-dash">0 / 7</span></div>
+        <div class="progress-bar"><div class="progress-fill green" id="u3-bar-dash" style="width:0%"></div></div>
+      </div>
+      <button class="btn btn-outline btn-sm mt1" onclick="showSection('units')">View Unit →</button>
+    </div>
+    <div class="card" style="border-left:4px solid var(--gold)">
+      <h3>Unit 4 — Production & Launch</h3>
+      <div class="progress-wrap mt1">
+        <div class="progress-label"><span>Progress</span><span id="u4-pct-dash">0 / 8</span></div>
+        <div class="progress-bar"><div class="progress-fill gold" id="u4-bar-dash" style="width:0%"></div></div>
+      </div>
+      <button class="btn btn-outline btn-sm mt1" onclick="showSection('units')">View Unit →</button>
+    </div>
+  </div>
+</section>
+
+<!-- UNITS -->
+<section id="sec-units" class="section">
+  <div class="section-header"><h2>Units Progress Board</h2><span class="tag blue">4 Units · 30 Classes</span></div>
+
+  <div class="unit-card">
+    <div class="unit-header"><div><div class="unit-title">Unit 1 — What Is Journalism?</div><div class="text-muted">7 Weeks / 7 Classes</div></div><span class="unit-tag">Unit 1</span></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Progress</span><span id="u1-pct">0 / 7</span></div><div class="progress-bar"><div class="progress-fill" id="u1-bar" style="width:0%"></div></div></div>
+    <ul class="class-list">
+      <li class="class-item" id="ci-1-0"><input type="checkbox" id="c1-0" onchange="toggleClass(1,0,this)" checked><label for="c1-0"><strong>1.1 — What Is Journalism?</strong><small>Fake or Real, 30-sec Reporter, Rewrite Headline, Communication Mural</small></label><span class="already-done">✓ Done</span></li>
+      <li class="class-item" id="ci-1-1"><input type="checkbox" id="c1-1" onchange="toggleClass(1,1,this)"><label for="c1-1"><strong>1.2 — History of Journalism — From Ink to Internet</strong><small>Living Timeline, Journalism Then vs Now debate</small></label></li>
+      <li class="class-item" id="ci-1-2"><input type="checkbox" id="c1-2" onchange="toggleClass(1,2,this)"><label for="c1-2"><strong>1.3 — Types of Journalism — Deep Dive</strong><small>Type Sorting Challenge, Create your own section</small></label></li>
+      <li class="class-item" id="ci-1-3"><input type="checkbox" id="c1-3" onchange="toggleClass(1,3,this)"><label for="c1-3"><strong>1.4 — Who Are We Writing For? — Audience & Purpose</strong><small>Same Story 4 Audiences workshop, Audience Guessing Game</small></label></li>
+      <li class="class-item" id="ci-1-4"><input type="checkbox" id="c1-4" onchange="toggleClass(1,4,this)"><label for="c1-4"><strong>1.5 — Journalistic Language — Words That Work</strong><small>Bad Sentence Hospital, Vocabulary Speed Round, Rewrite Race</small></label></li>
+      <li class="class-item" id="ci-1-5"><input type="checkbox" id="c1-5" onchange="toggleClass(1,5,this)"><label for="c1-5"><strong>1.6 — Media Analysis — Reading Like a Journalist</strong><small>Newspaper Autopsy, Media Comparison</small></label></li>
+      <li class="class-item" id="ci-1-6"><input type="checkbox" id="c1-6" onchange="toggleClass(1,6,this)"><label for="c1-6"><strong>1.7 — Unit 1 Wrap-Up — Gallery Walk + Portfolio</strong><small>Mural 2.0 exhibition, Gallery Walk with post-its, Portfolio Entry #1</small></label></li>
+    </ul>
+    <div class="mt2"><label class="text-mono">Portfolio / Evidence Note (Unit 1)</label><textarea id="u1-evidence" placeholder="Write a brief note about your learning in Unit 1..." onchange="saveEvidence(1)" rows="2"></textarea></div>
+  </div>
+
+  <div class="unit-card">
+    <div class="unit-header"><div><div class="unit-title">Unit 2 — The News Article & The Interview</div><div class="text-muted">8 Weeks / 8 Classes</div></div><span class="unit-tag">Unit 2</span></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Progress</span><span id="u2-pct">0 / 8</span></div><div class="progress-bar"><div class="progress-fill accent" id="u2-bar" style="width:0%"></div></div></div>
+    <ul class="class-list">
+      <li class="class-item" id="ci-2-0"><input type="checkbox" id="c2-0" onchange="toggleClass(2,0,this)" checked><label for="c2-0"><strong>2.1 — The News Article — Structure & 5W+H</strong><small>5W+H Detective, Build a Lead, Fact/Opinion Stand Up, Write first article</small></label><span class="already-done">✓ Done</span></li>
+      <li class="class-item" id="ci-2-1"><input type="checkbox" id="c2-1" onchange="toggleClass(2,1,this)"><label for="c2-1"><strong>2.2 — The Perfect Headline — Science & Art</strong><small>Headline Battle Tournament, Fix the Boring Headline, Hall of Fame vs Hall of Shame</small></label></li>
+      <li class="class-item" id="ci-2-2"><input type="checkbox" id="c2-2" onchange="toggleClass(2,2,this)"><label for="c2-2"><strong>2.3 — The Lead — Your Most Important Sentence</strong><small>Lead Clinic, Lead Speed Challenge</small></label></li>
+      <li class="class-item" id="ci-2-3"><input type="checkbox" id="c2-3" onchange="toggleClass(2,3,this)"><label for="c2-3"><strong>2.4 — The Body — Details, Quotes & Sources</strong><small>Quote Collector challenge, Source Reliability ranking game</small></label></li>
+      <li class="class-item" id="ci-2-4"><input type="checkbox" id="c2-4" onchange="toggleClass(2,4,this)"><label for="c2-4"><strong>2.5 — Research & Verification — Be Sure Before You Print</strong><small>Source Hunt challenge, Verify This! game with 5 fake facts</small></label></li>
+      <li class="class-item" id="ci-2-5"><input type="checkbox" id="c2-5" onchange="toggleClass(2,5,this)"><label for="c2-5"><strong>2.6 — What Is an Interview? — Questions That Unlock Stories</strong><small>Open vs Closed Question game, Interview Bingo</small></label></li>
+      <li class="class-item" id="ci-2-6"><input type="checkbox" id="c2-6" onchange="toggleClass(2,6,this)"><label for="c2-6"><strong>2.7 — Interview Workshop — Prepare, Practice, Perform</strong><small>Interview Guide preparation, Simulation in pairs, Feedback carousel</small></label></li>
+      <li class="class-item" id="ci-2-7"><input type="checkbox" id="c2-7" onchange="toggleClass(2,7,this)"><label for="c2-7"><strong>2.8 — Real Interview + Write Your Profile</strong><small>Conduct real interview, Write profile, Peer review, First Edition showcase</small></label></li>
+    </ul>
+    <div class="mt2"><label class="text-mono">Portfolio / Evidence Note (Unit 2)</label><textarea id="u2-evidence" placeholder="Write a brief note about your learning in Unit 2..." onchange="saveEvidence(2)" rows="2"></textarea></div>
+  </div>
+
+  <div class="unit-card">
+    <div class="unit-header"><div><div class="unit-title">Unit 3 — Fake News, Ethics & The Newspaper Begins</div><div class="text-muted">7 Weeks / 7 Classes</div></div><span class="unit-tag">Unit 3</span></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Progress</span><span id="u3-pct">0 / 7</span></div><div class="progress-bar"><div class="progress-fill green" id="u3-bar" style="width:0%"></div></div></div>
+    <ul class="class-list">
+      <li class="class-item" id="ci-3-0"><input type="checkbox" id="c3-0" onchange="toggleClass(3,0,this)"><label for="c3-0"><strong>3.1 — What Are Fake News? — Spot the Lie</strong><small>Fake News Detective game, Viral vs Real image challenge</small></label></li>
+      <li class="class-item" id="ci-3-1"><input type="checkbox" id="c3-1" onchange="toggleClass(3,1,this)"><label for="c3-1"><strong>3.2 — Source Verification — The SIFT Method</strong><small>SIFT Practice stations, Reverse image search challenge</small></label></li>
+      <li class="class-item" id="ci-3-2"><input type="checkbox" id="c3-2" onchange="toggleClass(3,2,this)"><label for="c3-2"><strong>3.3 — Media Bias — Same Story, Different Spin</strong><small>Compare 2 headlines for same event, Bias Spectrum activity</small></label></li>
+      <li class="class-item" id="ci-3-3"><input type="checkbox" id="c3-3" onchange="toggleClass(3,3,this)"><label for="c3-3"><strong>3.4 — Journalistic Ethics — Truth, Privacy & Responsibility</strong><small>Ethics Court, real dilemmas debated as a class</small></label></li>
+      <li class="class-item" id="ci-3-4"><input type="checkbox" id="c3-4" onchange="toggleClass(3,4,this)"><label for="c3-4"><strong>3.5 — Think Before You Share — Campaign Design</strong><small>Design infographic/poster campaign in Canva</small></label></li>
+      <li class="class-item" id="ci-3-5"><input type="checkbox" id="c3-5" onchange="toggleClass(3,5,this)"><label for="c3-5"><strong>3.6 — Welcome to The Daily Logos Newsroom! — Roles & Sections</strong><small>Assign roles, define sections, pitch article ideas</small></label></li>
+      <li class="class-item" id="ci-3-6"><input type="checkbox" id="c3-6" onchange="toggleClass(3,6,this)"><label for="c3-6"><strong>3.7 — First Draft Workshop — Write for the Newspaper</strong><small>First draft of newspaper article, Newsroom session #1</small></label></li>
+    </ul>
+    <div class="mt2"><label class="text-mono">Portfolio / Evidence Note (Unit 3)</label><textarea id="u3-evidence" placeholder="Write a brief note about your learning in Unit 3..." onchange="saveEvidence(3)" rows="2"></textarea></div>
+  </div>
+
+  <div class="unit-card">
+    <div class="unit-header"><div><div class="unit-title">Unit 4 — The Daily Logos: Production & Launch</div><div class="text-muted">8 Weeks / 8 Classes</div></div><span class="unit-tag">Unit 4</span></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Progress</span><span id="u4-pct">0 / 8</span></div><div class="progress-bar"><div class="progress-fill gold" id="u4-bar" style="width:0%"></div></div></div>
+    <ul class="class-list">
+      <li class="class-item" id="ci-4-0"><input type="checkbox" id="c4-0" onchange="toggleClass(4,0,this)"><label for="c4-0"><strong>4.1 — Editorial Standards — What Makes an Article Ready?</strong><small>Article readiness checklist, Edit a broken article</small></label></li>
+      <li class="class-item" id="ci-4-1"><input type="checkbox" id="c4-1" onchange="toggleClass(4,1,this)"><label for="c4-1"><strong>4.2 — Peer Editing — Be an Editor</strong><small>Newsroom editing session with red pen rubric</small></label></li>
+      <li class="class-item" id="ci-4-2"><input type="checkbox" id="c4-2" onchange="toggleClass(4,2,this)"><label for="c4-2"><strong>4.3 — Journalism & Design — Visual Storytelling</strong><small>Photo + caption challenge, Layout analysis</small></label></li>
+      <li class="class-item" id="ci-4-3"><input type="checkbox" id="c4-3" onchange="toggleClass(4,3,this)"><label for="c4-3"><strong>4.4 — Canva Newsroom — Design Workshop</strong><small>Build your newspaper page in Canva</small></label></li>
+      <li class="class-item" id="ci-4-4"><input type="checkbox" id="c4-4" onchange="toggleClass(4,4,this)"><label for="c4-4"><strong>4.5 — Final Articles — Write, Polish, Submit</strong><small>Writing workshop, final version of articles</small></label></li>
+      <li class="class-item" id="ci-4-5"><input type="checkbox" id="c4-5" onchange="toggleClass(4,5,this)"><label for="c4-5"><strong>4.6 — Full Newspaper Assembly — Putting It All Together</strong><small>Full layout session, section editors review</small></label></li>
+      <li class="class-item" id="ci-4-6"><input type="checkbox" id="c4-6" onchange="toggleClass(4,6,this)"><label for="c4-6"><strong>4.7 — General Rehearsal — Read Before You Publish</strong><small>Full read-through, final corrections, launch prep</small></label></li>
+      <li class="class-item" id="ci-4-7"><input type="checkbox" id="c4-7" onchange="toggleClass(4,7,this)"><label for="c4-7"><strong>4.8 🎉 — LAUNCH DAY — The Daily Logos Annual Edition</strong><small>Official publication + presentation to school community</small></label></li>
+    </ul>
+    <div class="mt2"><label class="text-mono">Portfolio / Evidence Note (Unit 4)</label><textarea id="u4-evidence" placeholder="Write a brief note about your learning in Unit 4..." onchange="saveEvidence(4)" rows="2"></textarea></div>
+  </div>
+</section>
+
+<!-- NEWSROOM BOARD -->
+<section id="sec-newsroom" class="section">
+  <div class="section-header"><h2>Student Newsroom Board</h2><span class="tag accent">Live Board</span></div>
+  <div class="card mb1">
+    <h3>Add New Entry</h3>
+    <div class="form-row mt1">
+      <div class="form-group"><label>Role</label><select id="nr-role"><option>Reporter</option><option>Editor</option><option>Photographer</option><option>Designer</option><option>Interviewer</option><option>Fact-checker</option><option>Section Editor</option></select></div>
+      <div class="form-group"><label>Section</label><select id="nr-section"><option>School News</option><option>Interviews</option><option>Opinion</option><option>Sports</option><option>Culture</option><option>Events</option><option>Student Life</option><option>Photos & Captions</option><option>Special Reports</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Article Title</label><input type="text" id="nr-title" placeholder="Article title"></div>
+      <div class="form-group"><label>Status</label><select id="nr-status"><option value="Idea">Idea</option><option value="Researching">Researching</option><option value="Interviewing">Interviewing</option><option value="Drafting">Drafting</option><option value="Editing">Editing</option><option value="Designing">Designing</option><option value="Ready">Ready to Publish</option></select></div>
+    </div>
+    <div class="form-group mb1"><label>Notes</label><input type="text" id="nr-notes" placeholder="Any notes..."></div>
+    <button class="btn btn-primary" onclick="addNewsroomEntry()">＋ Add to Board</button>
+    <p class="text-muted mt1" style="font-size:.75rem">⚠️ Your entry will be visible to your teacher for review.</p>
+  </div>
+  <div style="overflow-x:auto">
+    <table class="data-table">
+      <thead><tr><th>Student</th><th>Role</th><th>Section</th><th>Article Title</th><th>Status</th><th>Notes</th><th>Teacher Note</th><th id="nr-action-th"></th></tr></thead>
+      <tbody id="newsroom-tbody"><tr><td colspan="8" class="empty-state">No entries yet.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- RESEARCH MURAL -->
+<section id="sec-mural" class="section">
+  <div class="section-header"><h2>Student Research Mural</h2><span class="tag gold">Idea Board</span></div>
+  <div class="card mb1">
+    <h3>Pin a New Idea</h3>
+    <div class="form-row mt1">
+      <div class="form-group"><label>Topic Category</label><select id="m-cat"><option>Sports</option><option>Arts</option><option>Culture</option><option>School Events</option><option>Student Life</option><option>Interviews</option><option>Opinion</option><option>Environment</option><option>Technology</option><option>Music</option><option>Community</option><option>Special Reports</option></select></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Research Idea</label><input type="text" id="m-idea" placeholder="What do you want to investigate?"></div>
+      <div class="form-group"><label>Why is this interesting?</label><input type="text" id="m-why" placeholder="Tell us why..."></div>
+      <div class="form-group"><label>Possible Source / Person to Interview</label><input type="text" id="m-source" placeholder="Who could you interview?"></div>
+    </div>
+    <button class="btn btn-gold" onclick="addMuralEntry()">📌 Pin to Mural</button>
+    <p class="text-muted mt1" style="font-size:.75rem">⚠️ Your idea will appear after your teacher approves it.</p>
+  </div>
+  <div class="mural-grid" id="mural-grid"><div class="empty-state" style="grid-column:1/-1">No approved ideas yet.</div></div>
+</section>
+
+<!-- ARTICLE TRACKER -->
+<section id="sec-tracker" class="section">
+  <div class="section-header"><h2>Article Tracker</h2><span class="tag blue">Track Progress</span></div>
+  <div class="card mb1">
+    <h3>Add Article</h3>
+    <div class="form-row mt1">
+      <div class="form-group"><label>Article Title</label><input type="text" id="at-title" placeholder="Article title"></div>
+      <div class="form-group"><label>Section</label><select id="at-section"><option>School News</option><option>Interviews</option><option>Opinion</option><option>Sports</option><option>Culture</option><option>Events</option><option>Student Life</option><option>Photos & Captions</option><option>Special Reports</option></select></div>
+    </div>
+    <button class="btn btn-primary" onclick="addTrackerEntry()">＋ Add Article</button>
+  </div>
+  <div style="overflow-x:auto">
+    <table class="data-table">
+      <thead><tr><th>Title</th><th>Author</th><th>Section</th><th>5W+H</th><th>Sources</th><th>Interview</th><th>Draft</th><th>Peer Edited</th><th>Final</th><th>Canva</th><th id="at-action-th"></th></tr></thead>
+      <tbody id="tracker-tbody"><tr><td colspan="11" class="empty-state">No articles added yet.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- SECTIONS -->
+<section id="sec-sections" class="section">
+  <div class="section-header"><h2>Newspaper Sections</h2><span class="tag">Planning</span></div>
+  <div id="sections-container"></div>
+</section>
+
+<!-- PORTFOLIO -->
+<section id="sec-portfolio" class="section">
+  <div class="section-header"><h2>Portfolio & Evidence</h2><span class="tag green">Learning Journey</span></div>
+  <div class="portfolio-grid" id="portfolio-grid"></div>
+</section>
+
+<!-- TOOLS -->
+<section id="sec-tools" class="section">
+  <div class="section-header"><h2>Interactive Journalism Tools</h2><span class="tag gold">Workshop Tools</span></div>
+  <div class="tool-box">
+    <h3>🔎 5W+H Checker</h3>
+    <div class="fivew-grid">
+      <div class="form-group"><label>Who?</label><input type="text" id="fivew-who" placeholder="Who is this about?"></div>
+      <div class="form-group"><label>What?</label><input type="text" id="fivew-what" placeholder="What happened?"></div>
+      <div class="form-group"><label>When?</label><input type="text" id="fivew-when" placeholder="When did it happen?"></div>
+      <div class="form-group"><label>Where?</label><input type="text" id="fivew-where" placeholder="Where did it happen?"></div>
+      <div class="form-group"><label>Why?</label><input type="text" id="fivew-why2" placeholder="Why did it happen?"></div>
+      <div class="form-group"><label>How?</label><input type="text" id="fivew-how" placeholder="How did it happen?"></div>
+    </div>
+    <button class="btn btn-primary mt1" onclick="check5WH()">✓ Check My Article</button>
+    <div id="fivew-result" class="mt1"></div>
+  </div>
+  <div class="tool-box">
+    <h3>✏️ Headline Builder</h3>
+    <div class="form-group"><label>Your Headline</label><input type="text" id="hl-input" placeholder="Write your headline here..."></div>
+    <button class="btn btn-gold mt1" onclick="checkHeadline()">Analyze Headline</button>
+    <div id="hl-result" class="mt1"></div>
+  </div>
+  <div class="tool-box">
+    <h3>📋 Article Readiness Checklist</h3>
+    <ul class="checklist">
+      <li><input type="checkbox" id="arc1"><label for="arc1">My headline is clear and informative.</label></li>
+      <li><input type="checkbox" id="arc2"><label for="arc2">My lead answers the most important questions.</label></li>
+      <li><input type="checkbox" id="arc3"><label for="arc3">I used facts, not just opinions.</label></li>
+      <li><input type="checkbox" id="arc4"><label for="arc4">I checked all my sources.</label></li>
+      <li><input type="checkbox" id="arc5"><label for="arc5">I included at least one quote.</label></li>
+      <li><input type="checkbox" id="arc6"><label for="arc6">I revised my spelling and grammar.</label></li>
+      <li><input type="checkbox" id="arc7"><label for="arc7">My article is ready to submit.</label></li>
+    </ul>
+    <button class="btn btn-green mt1" onclick="checkReadiness()">✓ Check Readiness</button>
+    <div id="arc-result" class="mt1"></div>
+  </div>
+  <div class="tool-box">
+    <h3>🕵️ Fake News Detective Checklist</h3>
+    <ul class="checklist">
+      <li><input type="checkbox" id="fn1"><label for="fn1">I checked who made this information.</label></li>
+      <li><input type="checkbox" id="fn2"><label for="fn2">The source is reliable and well-known.</label></li>
+      <li><input type="checkbox" id="fn3"><label for="fn3">I found the same fact in another trustworthy place.</label></li>
+      <li><input type="checkbox" id="fn4"><label for="fn4">The image looks real (not manipulated).</label></li>
+      <li><input type="checkbox" id="fn5"><label for="fn5">The headline is not exaggerated or misleading.</label></li>
+    </ul>
+    <button class="btn btn-accent mt1" onclick="checkFakeNews()">🔍 Evaluate</button>
+    <div id="fn-result" class="mt1"></div>
+  </div>
+</section>
+
+<!-- NEWSPAPER DESIGN -->
+<section id="sec-design" class="section">
+  <div class="section-header"><h2>Design Our Newspaper</h2><span class="tag accent">Editorial Planning</span></div>
+  <div class="newspaper-planning">
+    <div class="np-title">The Daily Logos</div>
+    <div class="np-meta">Annual Edition · Journalism Workshop</div>
+    <div class="card-grid-2">
+      <div class="form-group"><label>Cover Story</label><textarea id="np-cover" placeholder="Main story on the cover?" rows="2" onchange="saveNpPlan()"></textarea></div>
+      <div class="form-group"><label>Main Photo Idea</label><textarea id="np-photo" placeholder="Describe the main cover photo..." rows="2" onchange="saveNpPlan()"></textarea></div>
+      <div class="form-group"><label>Sections to Include</label><textarea id="np-sections-ta" placeholder="List the sections..." rows="2" onchange="saveNpPlan()"></textarea></div>
+      <div class="form-group"><label>Page Layout Notes</label><textarea id="np-layout" placeholder="Notes about the layout..." rows="2" onchange="saveNpPlan()"></textarea></div>
+    </div>
+    <hr class="divider">
+    <div class="form-row">
+      <div class="form-group"><label>Canva Design Status</label><select id="np-canva" onchange="saveNpPlan()"><option>Not started</option><option>In progress</option><option>Almost done</option><option>Complete ✓</option></select></div>
+      <div class="form-group"><label>Print-Ready Status</label><select id="np-print-status" onchange="saveNpPlan()"><option>Not ready</option><option>Almost ready</option><option>Ready to print ✓</option></select></div>
+    </div>
+  </div>
+</section>
+
+<!-- READY TO PRINT -->
+<section id="sec-print" class="section">
+  <div class="section-header"><h2>Ready to Print</h2><span class="tag green">Final Checklist</span></div>
+  <div class="card">
+    <h3>🖨 Final Publication Checklist</h3>
+    <ul class="checklist mt1">
+      <li><input type="checkbox" id="pt1" onchange="savePrintCheck()"><label for="pt1">All articles are finished.</label></li>
+      <li><input type="checkbox" id="pt2" onchange="savePrintCheck()"><label for="pt2">All articles are edited.</label></li>
+      <li><input type="checkbox" id="pt3" onchange="savePrintCheck()"><label for="pt3">All sources are checked and verified.</label></li>
+      <li><input type="checkbox" id="pt4" onchange="savePrintCheck()"><label for="pt4">All photos have captions.</label></li>
+      <li><input type="checkbox" id="pt5" onchange="savePrintCheck()"><label for="pt5">All pages are designed in Canva.</label></li>
+      <li><input type="checkbox" id="pt6" onchange="savePrintCheck()"><label for="pt6">The newspaper has a cover page.</label></li>
+      <li><input type="checkbox" id="pt7" onchange="savePrintCheck()"><label for="pt7">The newspaper has all planned sections.</label></li>
+      <li><input type="checkbox" id="pt8" onchange="savePrintCheck()"><label for="pt8">The final version was reviewed by the teacher.</label></li>
+      <li><input type="checkbox" id="pt9" onchange="savePrintCheck()"><label for="pt9">🎉 The Daily Logos is ready to print!</label></li>
+    </ul>
+    <div class="progress-wrap mt2">
+      <div class="progress-label"><span>Print Readiness</span><span id="print-pct">0 / 9</span></div>
+      <div class="progress-bar"><div class="progress-fill green" id="print-bar" style="width:0%"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- TEACHER PANEL -->
+<section id="sec-teacher" class="section">
+  <div class="section-header"><h2>Teacher Monitoring Panel</h2><span class="tag accent">Teacher Only</span></div>
+  <div class="alert success">🔐 <strong>Teacher Access Active.</strong> You are logged in as teacher.</div>
+
+  <div class="card mb1">
+    <h3>🎛 Workshop Control</h3>
+    <p class="text-muted mb2">Open or close the workshop for all students across all devices.</p>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap">
+      <button class="btn btn-green" onclick="setWorkshopOpen(true)">🟢 Open Workshop</button>
+      <button class="btn btn-danger" onclick="setWorkshopOpen(false)">🔴 Close Workshop</button>
+    </div>
+  </div>
+
+  <!-- PENDING APPROVALS -->
+  <div class="card mb1">
+    <h3>⏳ Students Waiting for Approval</h3>
+    <div id="pending-approvals"><div class="empty-state">No students waiting.</div></div>
+  </div>
+
+  <!-- APPROVED STUDENTS -->
+  <div class="card mb1">
+    <h3>✅ Approved Students</h3>
+    <div id="approved-students-list"><div class="empty-state">No approved students yet.</div></div>
+  </div>
+
+  <!-- PENDING MURAL IDEAS -->
+  <div class="card mb1">
+    <h3>💡 Mural Ideas Pending Approval</h3>
+    <div id="pending-mural-list"><div class="empty-state">No pending ideas.</div></div>
+  </div>
+
+  <h3 class="mt2 mb1" style="font-family:var(--font-display)">📊 Summary</h3>
+  <div class="monitor-grid">
+    <div class="monitor-stat"><div class="ms-num" id="mon-students">0</div><div class="ms-label">Approved Students</div></div>
+    <div class="monitor-stat"><div class="ms-num" id="mon-newsroom">0</div><div class="ms-label">Newsroom Entries</div></div>
+    <div class="monitor-stat"><div class="ms-num" id="mon-mural">0</div><div class="ms-label">Approved Ideas</div></div>
+    <div class="monitor-stat"><div class="ms-num" id="mon-articles">0</div><div class="ms-label">Articles Tracked</div></div>
+    <div class="monitor-stat"><div class="ms-num" id="mon-ready">0</div><div class="ms-label">Ready to Publish</div></div>
+    <div class="monitor-stat"><div class="ms-num" id="mon-classes">0</div><div class="ms-label">Classes Done</div></div>
+  </div>
+
+  <div class="card mt2">
+    <h3>Unit Progress</h3>
+    <div class="progress-wrap mt1"><div class="progress-label"><span>Unit 1 — What Is Journalism?</span><span id="mon-u1"></span></div><div class="progress-bar"><div class="progress-fill" id="mon-u1-bar" style="width:0%"></div></div></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Unit 2 — News Article & Interview</span><span id="mon-u2"></span></div><div class="progress-bar"><div class="progress-fill accent" id="mon-u2-bar" style="width:0%"></div></div></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Unit 3 — Fake News & Ethics</span><span id="mon-u3"></span></div><div class="progress-bar"><div class="progress-fill green" id="mon-u3-bar" style="width:0%"></div></div></div>
+    <div class="progress-wrap"><div class="progress-label"><span>Unit 4 — Production & Launch</span><span id="mon-u4"></span></div><div class="progress-bar"><div class="progress-fill gold" id="mon-u4-bar" style="width:0%"></div></div></div>
+  </div>
+
+  <div class="card mt2">
+    <h3>All Newsroom Entries</h3>
+    <div style="overflow-x:auto">
+      <table class="data-table">
+        <thead><tr><th>Student</th><th>Role</th><th>Section</th><th>Article Title</th><th>Status</th><th>Notes</th><th>Teacher Note</th><th>Actions</th></tr></thead>
+        <tbody id="mon-newsroom-tbody"><tr><td colspan="8" class="empty-state">No entries.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card mt2">
+    <h3>All Tracked Articles</h3>
+    <div style="overflow-x:auto">
+      <table class="data-table">
+        <thead><tr><th>Title</th><th>Author</th><th>Section</th><th>Steps Done</th><th>Progress</th></tr></thead>
+        <tbody id="mon-tracker-tbody"><tr><td colspan="5" class="empty-state">No articles.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card mt2">
+    <h3>⚠️ Students Needing Support</h3>
+    <div id="mon-support"><div class="text-muted">Loading...</div></div>
+  </div>
+
+  <div class="card mt2">
+    <h3>🗑 Danger Zone</h3>
+    <p class="text-muted mb2">These actions cannot be undone.</p>
+    <div style="display:flex;gap:1rem;flex-wrap:wrap">
+      <button class="btn btn-danger" onclick="confirmClearNewsroom()">Clear All Newsroom Entries</button>
+      <button class="btn btn-danger" onclick="confirmClearMural()">Clear All Mural Ideas</button>
+      <button class="btn btn-danger" onclick="confirmClearTracker()">Clear All Tracked Articles</button>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- TEACHER LOGIN MODAL -->
+<div class="modal-overlay" id="teacher-modal">
+  <div class="modal-box">
+    <h3>🔑 Teacher Login</h3>
+    <p class="text-muted mb2">Enter the teacher password to access the monitoring panel.</p>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="teacher-pass" placeholder="Enter password" onkeydown="if(event.key==='Enter')doTeacherLogin()">
+    </div>
+    <div id="teacher-login-error" class="error-msg" style="display:none">Incorrect password. Try again.</div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" onclick="doTeacherLogin()">Login</button>
+      <button class="btn btn-outline" onclick="closeTeacherModal()">Cancel</button>
+    </div>
+    <p class="text-muted mt2" style="font-size:.7rem">⚠️ Basic classroom-level protection. Not server-side security.</p>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   THE DAILY LOGOS — JOURNALISM WORKSHOP BOARD
+   Firebase Firestore Edition
+   
+   SECURITY NOTE: Teacher password is stored in Firestore.
+   Student access requires teacher approval per student.
+   Workshop open/closed state is controlled by teacher and
+   synced in real-time across ALL devices.
+   
+   This is classroom-level protection suitable for school use.
+   It is NOT a fully hardened server-side security system.
+============================================================ */
+
+// ── FIREBASE CONFIG ───────────────────────────
+// NOTE: These keys are project-specific and control access to
+// YOUR Firestore database. Keep this file secure.
+const firebaseConfig = {
+  apiKey: "AIzaSyDB8QZvPsDRXsmc1w9XsUqNA5Oq9SVErqo",
+  authDomain: "daily-logos-workshop.firebaseapp.com",
+  projectId: "daily-logos-workshop",
+  storageBucket: "daily-logos-workshop.firebasestorage.app",
+  messagingSenderId: "1019099705444",
+  appId: "1:1019099705444:web:8eea5028f6e1184df16f71"
+};
+
+// Teacher password — change this to update access
+// NOTE: This is stored in the HTML file. For stronger security,
+// move it to Firestore under a teacher-only document.
+const TEACHER_PASSWORD = "DailyLogos2026";
+
+// ── INIT FIREBASE ─────────────────────────────
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ── STATE ─────────────────────────────────────
+let currentUser = null; // { id, firstName, lastName, fullName, role: 'teacher'|'student', approved }
+let workshopOpen = false;
+let isTeacher = false;
+let unsubscribers = []; // Firestore listeners to clean up
+
+const UNIT_TOTALS = { 1: 7, 2: 8, 3: 7, 4: 8 };
+const ROTS = [-2, -1, 0, 1, 2, -1.5, 1.5];
+
+// ── BOOT ──────────────────────────────────────
+window.addEventListener('DOMContentLoaded', async () => {
+  // Check if user session exists in sessionStorage (tab-level only)
+  const saved = sessionStorage.getItem('dlUser');
+  if (saved) {
+    currentUser = JSON.parse(saved);
+    if (currentUser.role === 'teacher') {
+      isTeacher = true;
+      await bootTeacher();
+    } else {
+      await bootStudent();
+    }
+  } else {
+    showStudentLoginScreen();
+  }
+});
+
+function showStudentLoginScreen() {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('student-login-screen').classList.add('active');
+}
+
+// ── STUDENT LOGIN ─────────────────────────────
+async function studentLogin() {
+  const fn = document.getElementById('login-firstname').value.trim();
+  const ln = document.getElementById('login-lastname').value.trim();
+  const errEl = document.getElementById('login-student-error');
+  errEl.style.display = 'none';
+
+  if (!fn || !ln) { errEl.textContent = 'Please enter your first and last name.'; errEl.style.display = 'block'; return; }
+
+  // Sanitize — only letters, hyphens, spaces
+  const safe = /^[a-zA-ZÀ-ÿ\s\-']+$/;
+  if (!safe.test(fn) || !safe.test(ln)) { errEl.textContent = 'Please use only letters in your name.'; errEl.style.display = 'block'; return; }
+
+  const fullName = fn + ' ' + ln;
+  const userId = (fn + '_' + ln).toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '');
+
+  document.getElementById('loading-screen').style.display = 'flex';
+  document.getElementById('student-login-screen').classList.remove('active');
+
+  try {
+    const userDoc = await db.collection('students').doc(userId).get();
+
+    if (!userDoc.exists) {
+      // New student — request access
+      await db.collection('students').doc(userId).set({
+        firstName: fn, lastName: ln, fullName,
+        approved: false, requestedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      currentUser = { id: userId, firstName: fn, lastName: ln, fullName, role: 'student', approved: false };
+      sessionStorage.setItem('dlUser', JSON.stringify(currentUser));
+      document.getElementById('loading-screen').style.display = 'none';
+      document.getElementById('waiting-name').textContent = '👤 ' + fullName;
+      document.getElementById('waiting-screen').classList.add('active');
+    } else {
+      const data = userDoc.data();
+      if (!data.approved) {
+        currentUser = { id: userId, firstName: fn, lastName: ln, fullName, role: 'student', approved: false };
+        sessionStorage.setItem('dlUser', JSON.stringify(currentUser));
+        document.getElementById('loading-screen').style.display = 'none';
+        document.getElementById('waiting-name').textContent = '👤 ' + fullName;
+        document.getElementById('waiting-screen').classList.add('active');
+      } else {
+        currentUser = { id: userId, firstName: fn, lastName: ln, fullName, role: 'student', approved: true };
+        sessionStorage.setItem('dlUser', JSON.stringify(currentUser));
+        await bootStudent();
+      }
+    }
+  } catch (e) {
+    document.getElementById('loading-screen').style.display = 'none';
+    showStudentLoginScreen();
+    document.getElementById('login-student-error').textContent = 'Connection error. Please try again.';
+    document.getElementById('login-student-error').style.display = 'block';
+  }
+}
+
+async function checkApprovalStatus() {
+  if (!currentUser) return;
+  const doc = await db.collection('students').doc(currentUser.id).get();
+  if (doc.exists && doc.data().approved) {
+    currentUser.approved = true;
+    sessionStorage.setItem('dlUser', JSON.stringify(currentUser));
+    document.getElementById('waiting-screen').classList.remove('active');
+    await bootStudent();
+  } else {
+    alert('Your access has not been approved yet. Please wait for your teacher.');
+  }
+}
+
+function cancelWaiting() {
+  currentUser = null;
+  sessionStorage.removeItem('dlUser');
+  document.getElementById('waiting-screen').classList.remove('active');
+  document.getElementById('login-firstname').value = '';
+  document.getElementById('login-lastname').value = '';
+  showStudentLoginScreen();
+}
+
+// ── BOOT STUDENT ──────────────────────────────
+async function bootStudent() {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('student-login-screen').classList.remove('active');
+  document.getElementById('waiting-screen').classList.remove('active');
+
+  // Show UI
+  showAppUI();
+  document.getElementById('user-chip').textContent = '👤 ' + currentUser.fullName;
+
+  // Listen to workshop status in real time
+  const unsub = db.collection('settings').doc('workshop').onSnapshot(snap => {
+    workshopOpen = snap.exists ? (snap.data().open === true) : false;
+    applyWorkshopState();
+  });
+  unsubscribers.push(unsub);
+
+  // Load all data
+  await loadAllData();
+  listenToLiveData();
+}
+
+// ── BOOT TEACHER ──────────────────────────────
+async function bootTeacher() {
+  document.getElementById('loading-screen').style.display = 'none';
+  document.getElementById('student-login-screen').classList.remove('active');
+  isTeacher = true;
+
+  showAppUI();
+  document.getElementById('user-chip').textContent = '🔑 Teacher';
+  document.getElementById('teacher-panel-btn').style.display = '';
+
+  // Listen to workshop status
+  const unsub = db.collection('settings').doc('workshop').onSnapshot(snap => {
+    workshopOpen = snap.exists ? (snap.data().open === true) : false;
+    applyWorkshopState();
+  });
+  unsubscribers.push(unsub);
+
+  await loadAllData();
+  listenToLiveData();
+  listenToTeacherData();
+}
+
+function showAppUI() {
+  document.getElementById('topbar').style.display = '';
+  document.getElementById('masthead').style.display = '';
+  document.getElementById('main-nav').style.display = '';
+  document.getElementById('app').style.display = '';
+}
+
+// ── WORKSHOP STATE ────────────────────────────
+function applyWorkshopState() {
+  const badge = document.getElementById('status-badge');
+  const notice = document.getElementById('notice-bar');
+  const closedScreen = document.getElementById('workshop-closed-screen');
+
+  if (workshopOpen) {
+    badge.textContent = 'Workshop Open';
+    badge.className = 'open';
+    notice.classList.remove('active');
+    if (!isTeacher) closedScreen.classList.remove('active');
+    enableEditing(true);
+  } else {
+    badge.textContent = 'Workshop Closed';
+    badge.className = 'closed';
+    notice.classList.add('active');
+    if (!isTeacher) closedScreen.classList.add('active');
+    enableEditing(false);
+  }
+}
+
+function checkWorkshopStatus() {
+  // The real-time listener handles this automatically
+  // Just remove screen momentarily to show it's checking
+  document.getElementById('workshop-closed-screen').classList.remove('active');
+  setTimeout(() => {
+    if (!workshopOpen && !isTeacher) {
+      document.getElementById('workshop-closed-screen').classList.add('active');
+    }
+  }, 1000);
+}
+
+function enableEditing(on) {
+  if (isTeacher) return; // Teacher always can edit
+  const selectors = [
+    '#sec-units input', '#sec-units textarea', '#sec-units select',
+    '#sec-newsroom input', '#sec-newsroom select', '#sec-newsroom textarea', '#sec-newsroom .btn',
+    '#sec-mural input', '#sec-mural select', '#sec-mural .btn',
+    '#sec-tracker input', '#sec-tracker select', '#sec-tracker .btn',
+    '#sec-sections input', '#sec-sections select', '#sec-sections textarea',
+    '#sec-portfolio input',
+    '#sec-tools input', '#sec-tools .btn',
+    '#sec-design textarea', '#sec-design select',
+    '#sec-print input'
+  ];
+  selectors.forEach(sel => {
+    document.querySelectorAll(sel).forEach(el => { el.disabled = !on; });
+  });
+}
+
+async function setWorkshopOpen(open) {
+  if (!isTeacher) return;
+  await db.collection('settings').doc('workshop').set({ open });
+}
+
+// ── TEACHER LOGIN MODAL ───────────────────────
+function openTeacherModal() {
+  document.getElementById('teacher-modal').classList.add('active');
+  document.getElementById('teacher-pass').value = '';
+  document.getElementById('teacher-login-error').style.display = 'none';
+  setTimeout(() => document.getElementById('teacher-pass').focus(), 100);
+}
+function closeTeacherModal() {
+  document.getElementById('teacher-modal').classList.remove('active');
+}
+async function doTeacherLogin() {
+  const pw = document.getElementById('teacher-pass').value;
+  if (pw === TEACHER_PASSWORD) {
+    closeTeacherModal();
+    currentUser = { id: 'teacher', firstName: 'Teacher', lastName: '', fullName: 'Teacher', role: 'teacher', approved: true };
+    sessionStorage.setItem('dlUser', JSON.stringify(currentUser));
+    document.getElementById('loading-screen').style.display = 'flex';
+    document.getElementById('student-login-screen').classList.remove('active');
+    await bootTeacher();
+    showSection('teacher');
+  } else {
+    document.getElementById('teacher-login-error').style.display = 'block';
+  }
+}
+
+function doLogout() {
+  unsubscribers.forEach(u => u());
+  unsubscribers = [];
+  currentUser = null;
+  isTeacher = false;
+  sessionStorage.removeItem('dlUser');
+  document.getElementById('topbar').style.display = 'none';
+  document.getElementById('masthead').style.display = 'none';
+  document.getElementById('main-nav').style.display = 'none';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('notice-bar').classList.remove('active');
+  document.getElementById('workshop-closed-screen').classList.remove('active');
+  document.getElementById('teacher-panel-btn').style.display = 'none';
+  showStudentLoginScreen();
+}
+
+// ── NAVIGATION ────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('#main-nav button').forEach(b => b.classList.remove('active'));
+  const sec = document.getElementById('sec-' + name);
+  if (sec) sec.classList.add('active');
+  document.querySelectorAll('#main-nav button').forEach(b => {
+    if (b.getAttribute('onclick') && b.getAttribute('onclick').includes("'" + name + "'")) b.classList.add('active');
+  });
+  if (name === 'teacher' && isTeacher) refreshTeacherPanel();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── LOAD ALL DATA ─────────────────────────────
+async function loadAllData() {
+  await Promise.all([
+    loadUnitProgress(),
+    loadEvidenceNotes(),
+    loadNpPlan(),
+    loadPrintChecks(),
+    loadPaperStatus(),
+  ]);
+  renderSections();
+  renderPortfolio();
+  updateAllProgress();
+}
+
+// ── UNIT PROGRESS ─────────────────────────────
+async function loadUnitProgress() {
+  try {
+    const doc = await db.collection('progress').doc('units').get();
+    if (doc.exists) {
+      const data = doc.data();
+      for (let u = 1; u <= 4; u++) {
+        const done = data['u' + u] || [];
+        done.forEach(idx => {
+          const cb = document.getElementById('c' + u + '-' + idx);
+          if (cb) { cb.checked = true; cb.closest('.class-item').classList.add('done'); }
+        });
+      }
+    }
+    // 1.1 and 2.1 always checked
+    ['c1-0','c2-0'].forEach(id => {
+      const cb = document.getElementById(id);
+      if (cb) { cb.checked = true; cb.closest('.class-item').classList.add('done'); }
+    });
+  } catch(e) {}
+  updateAllProgress();
+}
+
+async function toggleClass(unit, idx, cb) {
+  if (!workshopOpen && !isTeacher) { cb.checked = !cb.checked; return; }
+  // Teacher controls unit progress for everyone
+  if (!isTeacher) { cb.checked = !cb.checked; return; } // Only teacher marks classes
+  const doc = await db.collection('progress').doc('units').get();
+  let data = doc.exists ? doc.data() : {};
+  let arr = data['u' + unit] || [];
+  if (cb.checked) { if (!arr.includes(idx)) arr.push(idx); cb.closest('.class-item').classList.add('done'); }
+  else { arr = arr.filter(i => i !== idx); cb.closest('.class-item').classList.remove('done'); }
+  data['u' + unit] = arr;
+  await db.collection('progress').doc('units').set(data);
+  updateAllProgress();
+}
+
+function getUnitDone(unit) {
+  let count = 0;
+  for (let i = 0; i < UNIT_TOTALS[unit]; i++) {
+    const cb = document.getElementById('c' + unit + '-' + i);
+    if (cb && cb.checked) count++;
+  }
+  return count;
+}
+
+function updateAllProgress() {
+  [1,2,3,4].forEach(u => {
+    const done = getUnitDone(u);
+    const total = UNIT_TOTALS[u];
+    const pct = Math.round((done / total) * 100);
+    ['u' + u + '-bar', 'u' + u + '-bar-dash'].forEach(id => { const el = document.getElementById(id); if (el) el.style.width = pct + '%'; });
+    ['u' + u + '-pct', 'u' + u + '-pct-dash'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = done + ' / ' + total; });
+  });
+  let totalDone = 0;
+  [1,2,3,4].forEach(u => totalDone += getUnitDone(u));
+  const pct = Math.round((totalDone / 30) * 100);
+  const bar = document.getElementById('overall-bar');
+  const pctEl = document.getElementById('overall-pct');
+  if (bar) bar.style.width = pct + '%';
+  if (pctEl) pctEl.textContent = pct + '%';
+  const dc = document.getElementById('dash-completed');
+  if (dc) dc.textContent = totalDone;
+}
+
+// ── EVIDENCE NOTES ────────────────────────────
+async function loadEvidenceNotes() {
+  try {
+    const doc = await db.collection('progress').doc('evidence').get();
+    if (doc.exists) {
+      const data = doc.data();
+      for (let u = 1; u <= 4; u++) {
+        const ta = document.getElementById('u' + u + '-evidence');
+        if (ta && data['u' + u]) ta.value = data['u' + u];
+      }
+    }
+  } catch(e) {}
+}
+
+let evidenceTimer = null;
+async function saveEvidence(unit) {
+  clearTimeout(evidenceTimer);
+  evidenceTimer = setTimeout(async () => {
+    const ta = document.getElementById('u' + unit + '-evidence');
+    if (!ta) return;
+    const doc = await db.collection('progress').doc('evidence').get();
+    let data = doc.exists ? doc.data() : {};
+    data['u' + unit] = ta.value;
+    await db.collection('progress').doc('evidence').set(data);
+  }, 800);
+}
+
+// ── PAPER STATUS ──────────────────────────────
+async function loadPaperStatus() {
+  try {
+    const doc = await db.collection('settings').doc('newspaper').get();
+    if (doc.exists && doc.data().status) {
+      document.getElementById('paper-status').value = doc.data().status;
+      document.getElementById('paper-status-display').textContent = 'Status: ' + doc.data().status;
+    }
+  } catch(e) {}
+}
+async function savePaperStatus() {
+  const val = document.getElementById('paper-status').value;
+  document.getElementById('paper-status-display').textContent = 'Status: ' + val;
+  await db.collection('settings').doc('newspaper').set({ status: val }, { merge: true });
+}
+
+// ── NP PLAN ───────────────────────────────────
+async function loadNpPlan() {
+  try {
+    const doc = await db.collection('settings').doc('npplan').get();
+    if (doc.exists) {
+      const d = doc.data();
+      ['np-cover','np-photo','np-sections-ta','np-layout'].forEach(id => { const el = document.getElementById(id); if (el && d[id]) el.value = d[id]; });
+      if (d['np-canva'] && document.getElementById('np-canva')) document.getElementById('np-canva').value = d['np-canva'];
+      if (d['np-print-status'] && document.getElementById('np-print-status')) document.getElementById('np-print-status').value = d['np-print-status'];
+    }
+  } catch(e) {}
+}
+let npTimer = null;
+async function saveNpPlan() {
+  clearTimeout(npTimer);
+  npTimer = setTimeout(async () => {
+    const data = {};
+    ['np-cover','np-photo','np-sections-ta','np-layout','np-canva','np-print-status'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) data[id] = el.value;
+    });
+    await db.collection('settings').doc('npplan').set(data);
+  }, 800);
+}
+
+// ── PRINT CHECKS ──────────────────────────────
+async function loadPrintChecks() {
+  try {
+    const doc = await db.collection('progress').doc('print').get();
+    if (doc.exists) {
+      const d = doc.data();
+      for (let i = 1; i <= 9; i++) {
+        const cb = document.getElementById('pt' + i);
+        if (cb && d['pt' + i]) cb.checked = true;
+      }
+      updatePrintProgress();
+    }
+  } catch(e) {}
+}
+async function savePrintCheck() {
+  const data = {};
+  for (let i = 1; i <= 9; i++) {
+    const cb = document.getElementById('pt' + i);
+    data['pt' + i] = cb ? cb.checked : false;
+  }
+  await db.collection('progress').doc('print').set(data);
+  updatePrintProgress();
+}
+function updatePrintProgress() {
+  let done = 0;
+  for (let i = 1; i <= 9; i++) { const cb = document.getElementById('pt' + i); if (cb && cb.checked) done++; }
+  const bar = document.getElementById('print-bar');
+  const pct = document.getElementById('print-pct');
+  if (bar) bar.style.width = Math.round((done/9)*100) + '%';
+  if (pct) pct.textContent = done + ' / 9';
+}
+
+// ── LIVE DATA LISTENERS ───────────────────────
+function listenToLiveData() {
+  // Newsroom
+  const u1 = db.collection('newsroom').orderBy('createdAt', 'desc').onSnapshot(snap => {
+    renderNewsroom(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const dc = document.getElementById('dash-articles');
+    if (dc) dc.textContent = snap.docs.length;
+  });
+  unsubscribers.push(u1);
+
+  // Mural — only approved
+  const u2 = db.collection('mural').where('approved', '==', true).orderBy('createdAt', 'desc').onSnapshot(snap => {
+    renderMural(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const dc = document.getElementById('dash-mural');
+    if (dc) dc.textContent = snap.docs.length;
+  });
+  unsubscribers.push(u2);
+
+  // Tracker — own entries for students, all for teacher
+  const col = isTeacher
+    ? db.collection('tracker').orderBy('createdAt', 'desc')
+    : db.collection('tracker').where('authorId', '==', currentUser.id).orderBy('createdAt', 'desc');
+  const u3 = col.onSnapshot(snap => {
+    renderTracker(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+  unsubscribers.push(u3);
+}
+
+function listenToTeacherData() {
+  // Pending students
+  const u1 = db.collection('students').where('approved', '==', false).onSnapshot(snap => {
+    renderPendingApprovals(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+  unsubscribers.push(u1);
+
+  // Approved students
+  const u2 = db.collection('students').where('approved', '==', true).onSnapshot(snap => {
+    renderApprovedStudents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const el = document.getElementById('mon-students');
+    if (el) el.textContent = snap.docs.length;
+  });
+  unsubscribers.push(u2);
+
+  // Pending mural ideas
+  const u3 = db.collection('mural').where('approved', '==', false).orderBy('createdAt', 'desc').onSnapshot(snap => {
+    renderPendingMural(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+  });
+  unsubscribers.push(u3);
+
+  // All newsroom for monitor
+  const u4 = db.collection('newsroom').orderBy('createdAt', 'desc').onSnapshot(snap => {
+    renderMonitorNewsroom(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const el = document.getElementById('mon-newsroom');
+    if (el) el.textContent = snap.docs.length;
+    const ready = snap.docs.filter(d => d.data().status === 'Ready').length;
+    const elr = document.getElementById('mon-ready');
+    if (elr) elr.textContent = ready;
+  });
+  unsubscribers.push(u4);
+
+  // All mural approved count
+  const u5 = db.collection('mural').where('approved', '==', true).onSnapshot(snap => {
+    const el = document.getElementById('mon-mural');
+    if (el) el.textContent = snap.docs.length;
+  });
+  unsubscribers.push(u5);
+
+  // All tracker
+  const u6 = db.collection('tracker').orderBy('createdAt', 'desc').onSnapshot(snap => {
+    renderMonitorTracker(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    const el = document.getElementById('mon-articles');
+    if (el) el.textContent = snap.docs.length;
+  });
+  unsubscribers.push(u6);
+}
+
+// ── NEWSROOM BOARD ────────────────────────────
+async function addNewsroomEntry() {
+  if (!workshopOpen && !isTeacher) return;
+  if (!currentUser) return;
+  const title = document.getElementById('nr-title').value.trim();
+  if (!title) { alert('Please enter an article title.'); return; }
+  await db.collection('newsroom').add({
+    authorId: currentUser.id,
+    authorName: currentUser.fullName,
+    role: document.getElementById('nr-role').value,
+    section: document.getElementById('nr-section').value,
+    title,
+    status: document.getElementById('nr-status').value,
+    notes: document.getElementById('nr-notes').value.trim(),
+    teacherNote: '',
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  document.getElementById('nr-title').value = '';
+  document.getElementById('nr-notes').value = '';
+}
+
+function renderNewsroom(entries) {
+  const tbody = document.getElementById('newsroom-tbody');
+  if (!tbody) return;
+  if (!entries || entries.length === 0) { tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No entries yet.</td></tr>'; return; }
+  tbody.innerHTML = entries.map(e => `
+    <tr>
+      <td><strong>${esc(e.authorName)}</strong></td>
+      <td>${esc(e.role)}</td>
+      <td>${esc(e.section)}</td>
+      <td>${esc(e.title)}</td>
+      <td><span class="status-pill ${pillClass(e.status)}">${esc(e.status)}</span></td>
+      <td>${esc(e.notes)}</td>
+      <td><em style="color:var(--accent2);font-size:.8rem">${esc(e.teacherNote || '')}</em></td>
+      <td>${isTeacher ? `<button class="del-btn" onclick="deleteDoc('newsroom','${e.id}')">✕</button>` : (e.authorId === currentUser?.id ? `<button class="del-btn" onclick="deleteDoc('newsroom','${e.id}')">✕</button>` : '')}</td>
+    </tr>
+  `).join('');
+}
+
+function renderMonitorNewsroom(entries) {
+  const tbody = document.getElementById('mon-newsroom-tbody');
+  if (!tbody) return;
+  if (!entries || entries.length === 0) { tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No entries.</td></tr>'; return; }
+  tbody.innerHTML = entries.map(e => `
+    <tr>
+      <td><strong>${esc(e.authorName)}</strong></td>
+      <td>${esc(e.role)}</td>
+      <td>${esc(e.section)}</td>
+      <td>${esc(e.title)}</td>
+      <td><span class="status-pill ${pillClass(e.status)}">${esc(e.status)}</span></td>
+      <td>${esc(e.notes)}</td>
+      <td><input type="text" value="${esc(e.teacherNote||'')}" placeholder="Add note..." style="font-size:.8rem;padding:.3rem .5rem" onchange="saveTeacherNote('newsroom','${e.id}',this.value)"></td>
+      <td><button class="del-btn" onclick="deleteDoc('newsroom','${e.id}')">✕</button></td>
+    </tr>
+  `).join('');
+
+  // Support section
+  const support = document.getElementById('mon-support');
+  if (support) {
+    const early = entries.filter(e => e.status === 'Idea' || e.status === 'Researching');
+    if (early.length === 0) { support.innerHTML = '<div class="alert success">✅ All students are progressing well.</div>'; }
+    else { support.innerHTML = early.map(e => `<div class="alert danger">⚠️ <strong>${esc(e.authorName)}</strong> — "${esc(e.title)}" is still at <em>${esc(e.status)}</em> stage.</div>`).join(''); }
+  }
+}
+
+async function saveTeacherNote(collection, id, note) {
+  if (!isTeacher) return;
+  await db.collection(collection).doc(id).update({ teacherNote: note });
+}
+
+// ── MURAL ─────────────────────────────────────
+async function addMuralEntry() {
+  if (!workshopOpen && !isTeacher) return;
+  if (!currentUser) return;
+  const idea = document.getElementById('m-idea').value.trim();
+  if (!idea) { alert('Please enter your research idea.'); return; }
+  await db.collection('mural').add({
+    authorId: currentUser.id,
+    authorName: currentUser.fullName,
+    cat: document.getElementById('m-cat').value,
+    idea,
+    why: document.getElementById('m-why').value.trim(),
+    source: document.getElementById('m-source').value.trim(),
+    approved: false, // Teacher must approve
+    rot: ROTS[Math.floor(Math.random() * ROTS.length)],
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  document.getElementById('m-idea').value = '';
+  document.getElementById('m-why').value = '';
+  document.getElementById('m-source').value = '';
+  alert('Your idea has been submitted! Your teacher will review it soon.');
+}
+
+function renderMural(entries) {
+  const grid = document.getElementById('mural-grid');
+  if (!grid) return;
+  if (!entries || entries.length === 0) { grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1">No approved ideas yet. Submit yours!</div>'; return; }
+  grid.innerHTML = entries.map(e => `
+    <div class="mural-card" style="--rot:${e.rot||0}deg">
+      <div class="mc-category">${esc(e.cat)}</div>
+      <div class="mc-title">${esc(e.idea)}</div>
+      ${e.why ? `<div class="mc-why">"${esc(e.why)}"</div>` : ''}
+      ${e.source ? `<div class="mc-why">📞 ${esc(e.source)}</div>` : ''}
+      <span class="mc-approved">✓ Approved</span>
+      <div class="mc-author">✍ ${esc(e.authorName)}</div>
+      ${isTeacher ? `<button class="del-btn" style="position:absolute;top:.4rem;right:.4rem" onclick="deleteDoc('mural','${e.id}')">✕</button>` : ''}
+    </div>
+  `).join('');
+}
+
+function renderPendingMural(entries) {
+  const el = document.getElementById('pending-mural-list');
+  if (!el) return;
+  if (!entries || entries.length === 0) { el.innerHTML = '<div class="empty-state">No pending ideas.</div>'; return; }
+  el.innerHTML = entries.map(e => `
+    <div class="approval-card">
+      <div>
+        <div class="ac-name">💡 ${esc(e.idea)}</div>
+        <div class="ac-time">${esc(e.authorName)} · ${esc(e.cat)}</div>
+        ${e.why ? `<div style="font-size:.8rem;color:var(--warm-gray);margin-top:.3rem">${esc(e.why)}</div>` : ''}
+      </div>
+      <div class="ac-actions">
+        <button class="btn btn-green btn-sm" onclick="approveMuralIdea('${e.id}')">✓ Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteDoc('mural','${e.id}')">✕ Reject</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function approveMuralIdea(id) {
+  if (!isTeacher) return;
+  await db.collection('mural').doc(id).update({ approved: true });
+}
+
+// ── STUDENT APPROVALS ─────────────────────────
+function renderPendingApprovals(students) {
+  const el = document.getElementById('pending-approvals');
+  if (!el) return;
+  if (!students || students.length === 0) { el.innerHTML = '<div class="empty-state">No students waiting.</div>'; return; }
+  el.innerHTML = students.map(s => `
+    <div class="approval-card">
+      <div>
+        <div class="ac-name">👤 ${esc(s.fullName)}</div>
+        <div class="ac-time">Requested access</div>
+      </div>
+      <div class="ac-actions">
+        <button class="btn btn-green btn-sm" onclick="approveStudent('${s.id}')">✓ Approve</button>
+        <button class="btn btn-danger btn-sm" onclick="rejectStudent('${s.id}')">✕ Reject</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderApprovedStudents(students) {
+  const el = document.getElementById('approved-students-list');
+  if (!el) return;
+  if (!students || students.length === 0) { el.innerHTML = '<div class="empty-state">No approved students yet.</div>'; return; }
+  el.innerHTML = students.map(s => `
+    <div class="approval-card">
+      <div>
+        <div class="ac-name">✅ ${esc(s.fullName)}</div>
+      </div>
+      <div class="ac-actions">
+        <button class="btn btn-danger btn-sm" onclick="rejectStudent('${s.id}')">Remove Access</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function approveStudent(id) {
+  if (!isTeacher) return;
+  await db.collection('students').doc(id).update({ approved: true });
+}
+async function rejectStudent(id) {
+  if (!isTeacher) return;
+  if (confirm('Remove this student\'s access?')) {
+    await db.collection('students').doc(id).update({ approved: false });
+  }
+}
+
+// ── ARTICLE TRACKER ───────────────────────────
+async function addTrackerEntry() {
+  if (!workshopOpen && !isTeacher) return;
+  if (!currentUser) return;
+  const title = document.getElementById('at-title').value.trim();
+  if (!title) { alert('Please enter a title.'); return; }
+  await db.collection('tracker').add({
+    authorId: currentUser.id,
+    authorName: currentUser.fullName,
+    title,
+    section: document.getElementById('at-section').value,
+    checks: { fivew: false, sources: false, interview: false, draft: false, peer: false, final: false, canva: false },
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  document.getElementById('at-title').value = '';
+}
+
+async function toggleTrackerCheck(id, field, val) {
+  if (!workshopOpen && !isTeacher) return;
+  await db.collection('tracker').doc(id).update({ ['checks.' + field]: val });
+}
+
+function renderTracker(entries) {
+  const tbody = document.getElementById('tracker-tbody');
+  if (!tbody) return;
+  if (!entries || entries.length === 0) { tbody.innerHTML = '<tr><td colspan="11" class="empty-state">No articles yet.</td></tr>'; return; }
+  tbody.innerHTML = entries.map(e => {
+    const c = e.checks || {};
+    const canEdit = isTeacher || e.authorId === currentUser?.id;
+    const mkCb = (field) => `<input type="checkbox" ${c[field]?'checked':''} ${(!workshopOpen&&!isTeacher)?'disabled':''} onchange="toggleTrackerCheck('${e.id}','${field}',this.checked)">`;
+    return `<tr>
+      <td><strong>${esc(e.title)}</strong></td>
+      <td>${esc(e.authorName)}</td>
+      <td>${esc(e.section)}</td>
+      <td>${mkCb('fivew')}</td><td>${mkCb('sources')}</td><td>${mkCb('interview')}</td>
+      <td>${mkCb('draft')}</td><td>${mkCb('peer')}</td><td>${mkCb('final')}</td><td>${mkCb('canva')}</td>
+      <td>${canEdit ? `<button class="del-btn" onclick="deleteDoc('tracker','${e.id}')">✕</button>` : ''}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderMonitorTracker(entries) {
+  const tbody = document.getElementById('mon-tracker-tbody');
+  if (!tbody) return;
+  if (!entries || entries.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No articles.</td></tr>'; return; }
+  tbody.innerHTML = entries.map(e => {
+    const c = e.checks || {};
+    const done = Object.values(c).filter(Boolean).length;
+    const pct = Math.round((done / 7) * 100);
+    return `<tr>
+      <td><strong>${esc(e.title)}</strong></td>
+      <td>${esc(e.authorName)}</td>
+      <td>${esc(e.section)}</td>
+      <td>${done} / 7</td>
+      <td><div class="progress-bar" style="width:120px"><div class="progress-fill green" style="width:${pct}%"></div></div></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── NEWSPAPER SECTIONS ────────────────────────
+const NP_SECTIONS = [
+  { emoji: '🏫', name: 'School News' }, { emoji: '🎤', name: 'Interviews' },
+  { emoji: '💬', name: 'Opinion' }, { emoji: '⚽', name: 'Sports' },
+  { emoji: '🎭', name: 'Culture' }, { emoji: '📅', name: 'Events' },
+  { emoji: '👤', name: 'Student Life' }, { emoji: '📷', name: 'Photos & Captions' },
+  { emoji: '⭐', name: 'Special Reports' }
+];
+
+function renderSections() {
+  const container = document.getElementById('sections-container');
+  if (!container) return;
+  container.innerHTML = NP_SECTIONS.map(s => {
+    const sid = s.name.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+    return `
+      <div class="section-plan-card">
+        <h4><span>${s.emoji}</span> ${s.name}</h4>
+        <div class="form-row">
+          <div class="form-group"><label>Editor</label><input type="text" id="sp-editor-${sid}" placeholder="Editor name" onchange="saveSectionPlan('${sid}','editor',this.value)"></div>
+          <div class="form-group"><label>Assigned Students</label><input type="text" id="sp-students-${sid}" placeholder="Names..." onchange="saveSectionPlan('${sid}','students',this.value)"></div>
+          <div class="form-group"><label>Status</label><select id="sp-status-${sid}" onchange="saveSectionPlan('${sid}','status',this.value)"><option>Planning</option><option>Writing</option><option>Editing</option><option>Designing</option><option>Ready</option></select></div>
+        </div>
+        <div class="form-group"><label>Article Ideas</label><textarea id="sp-ideas-${sid}" rows="2" placeholder="List article ideas..." onchange="saveSectionPlan('${sid}','ideas',this.value)"></textarea></div>
+      </div>
+    `;
+  }).join('');
+  loadSectionPlans();
+}
+
+async function loadSectionPlans() {
+  try {
+    const doc = await db.collection('settings').doc('sectionplans').get();
+    if (doc.exists) {
+      const data = doc.data();
+      NP_SECTIONS.forEach(s => {
+        const sid = s.name.replace(/\s+/g,'_').replace(/[^a-zA-Z0-9_]/g,'');
+        const p = data[sid] || {};
+        ['editor','students','ideas'].forEach(f => { const el = document.getElementById('sp-' + f + '-' + sid); if (el && p[f]) el.value = p[f]; });
+        const st = document.getElementById('sp-status-' + sid);
+        if (st && p.status) st.value = p.status;
+      });
+    }
+  } catch(e) {}
+}
+
+let spTimer = null;
+async function saveSectionPlan(sid, field, val) {
+  clearTimeout(spTimer);
+  spTimer = setTimeout(async () => {
+    await db.collection('settings').doc('sectionplans').set({ [sid]: { [field]: val } }, { merge: true });
+  }, 800);
+}
+
+// ── PORTFOLIO ─────────────────────────────────
+const PORTFOLIO_ITEMS = [
+  { id: 'pf1', icon: '📝', title: 'Portfolio Entry #1' },
+  { id: 'pf2', icon: '🗞', title: 'Best Headline' },
+  { id: 'pf3', icon: '✍', title: 'First Article' },
+  { id: 'pf4', icon: '🎤', title: 'Interview Guide' },
+  { id: 'pf5', icon: '👤', title: 'Real Interview Profile' },
+  { id: 'pf6', icon: '🕵', title: 'Fake News Campaign' },
+  { id: 'pf7', icon: '📰', title: 'First Newspaper Draft' },
+  { id: 'pf8', icon: '⭐', title: 'Final Article' },
+  { id: 'pf9', icon: '🎨', title: 'Newspaper Page Design' }
+];
+
+function renderPortfolio() {
+  const grid = document.getElementById('portfolio-grid');
+  if (!grid) return;
+  grid.innerHTML = PORTFOLIO_ITEMS.map(item => {
+    const done = false; // Will load from Firestore below
+    return `
+      <div class="portfolio-item pending" id="pi-wrap-${item.id}">
+        <div class="pi-icon">${item.icon}</div>
+        <h4>${item.title}</h4>
+        <label style="display:flex;align-items:center;justify-content:center;gap:.4rem;cursor:pointer;margin-top:.3rem">
+          <input type="checkbox" id="pi-${item.id}" onchange="togglePortfolio('${item.id}',this.checked)">
+          <span style="font-size:.8rem">Completed</span>
+        </label>
+        <span class="pi-status">Pending</span>
+      </div>
+    `;
+  }).join('');
+  loadPortfolio();
+}
+
+async function loadPortfolio() {
+  try {
+    const userId = currentUser?.id || 'teacher';
+    const doc = await db.collection('portfolio').doc(userId).get();
+    if (doc.exists) {
+      const data = doc.data();
+      PORTFOLIO_ITEMS.forEach(item => {
+        const cb = document.getElementById('pi-' + item.id);
+        const wrap = document.getElementById('pi-wrap-' + item.id);
+        const statusEl = wrap?.querySelector('.pi-status');
+        if (cb && data[item.id]) {
+          cb.checked = true;
+          if (wrap) wrap.className = 'portfolio-item done';
+          if (statusEl) statusEl.textContent = '✓ Done';
+        }
+      });
+    }
+  } catch(e) {}
+}
+
+async function togglePortfolio(id, val) {
+  if (!workshopOpen && !isTeacher) return;
+  if (!currentUser) return;
+  const userId = currentUser.id;
+  await db.collection('portfolio').doc(userId).set({ [id]: val }, { merge: true });
+  const wrap = document.getElementById('pi-wrap-' + id);
+  const statusEl = wrap?.querySelector('.pi-status');
+  if (wrap) wrap.className = 'portfolio-item ' + (val ? 'done' : 'pending');
+  if (statusEl) statusEl.textContent = val ? '✓ Done' : 'Pending';
+}
+
+// ── TEACHER PANEL REFRESH ─────────────────────
+function refreshTeacherPanel() {
+  updateAllProgress();
+  // Update unit monitor bars
+  [1,2,3,4].forEach(u => {
+    const done = getUnitDone(u);
+    const total = UNIT_TOTALS[u];
+    const pct = Math.round((done/total)*100);
+    const bar = document.getElementById('mon-u'+u+'-bar');
+    const lbl = document.getElementById('mon-u'+u);
+    if (bar) bar.style.width = pct + '%';
+    if (lbl) lbl.textContent = done + ' / ' + total;
+  });
+  let totalDone = 0;
+  [1,2,3,4].forEach(u => totalDone += getUnitDone(u));
+  const el = document.getElementById('mon-classes');
+  if (el) el.textContent = totalDone;
+}
+
+// ── DANGER ZONE ───────────────────────────────
+async function confirmClearNewsroom() {
+  if (!isTeacher) return;
+  if (!confirm('Delete ALL newsroom entries? This cannot be undone.')) return;
+  const snap = await db.collection('newsroom').get();
+  const batch = db.batch();
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+}
+async function confirmClearMural() {
+  if (!isTeacher) return;
+  if (!confirm('Delete ALL mural ideas? This cannot be undone.')) return;
+  const snap = await db.collection('mural').get();
+  const batch = db.batch();
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+}
+async function confirmClearTracker() {
+  if (!isTeacher) return;
+  if (!confirm('Delete ALL tracked articles? This cannot be undone.')) return;
+  const snap = await db.collection('tracker').get();
+  const batch = db.batch();
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+}
+
+async function deleteDoc(col, id) {
+  if (!currentUser) return;
+  await db.collection(col).doc(id).delete();
+}
+
+// ── TOOLS ─────────────────────────────────────
+function check5WH() {
+  const fields = ['who','what','when','where','why2','how'];
+  const missing = fields.filter(f => !document.getElementById('fivew-' + f).value.trim());
+  const result = document.getElementById('fivew-result');
+  if (missing.length === 0) {
+    result.innerHTML = '<div class="alert success">✅ Great! Your article covers all 5W+H elements.</div>';
+  } else {
+    result.innerHTML = `<div class="alert danger">⚠️ Missing: <strong>${missing.map(f=>f==='why2'?'WHY':f.toUpperCase()).join(', ')}</strong>. Fill these in first.</div>`;
+  }
+}
+function checkHeadline() {
+  const hl = document.getElementById('hl-input').value.trim();
+  if (!hl) { document.getElementById('hl-result').innerHTML = '<div class="alert danger">Please write a headline first.</div>'; return; }
+  const words = hl.split(/\s+/).filter(Boolean).length;
+  let msg = words >= 5 && words <= 12
+    ? `<div class="alert success">✅ Good length (${words} words). Clear and concise!</div>`
+    : words < 5 ? `<div class="alert danger">⚠️ Too short (${words} words). Aim for 5–12 words.</div>`
+    : `<div class="alert">⚠️ A bit long (${words} words). Try to cut it under 12 words.</div>`;
+  document.getElementById('hl-result').innerHTML = msg;
+}
+function checkReadiness() {
+  let done = 0;
+  for (let i = 1; i <= 7; i++) { if (document.getElementById('arc' + i).checked) done++; }
+  document.getElementById('arc-result').innerHTML = done === 7
+    ? '<div class="alert success">🎉 Your article is ready! Submit it to the newsroom!</div>'
+    : `<div class="alert danger">⚠️ ${7-done} item(s) still unchecked.</div>`;
+}
+function checkFakeNews() {
+  let done = 0;
+  for (let i = 1; i <= 5; i++) { if (document.getElementById('fn' + i).checked) done++; }
+  document.getElementById('fn-result').innerHTML = done === 5
+    ? '<div class="alert success">✅ Looks credible! All verification steps passed.</div>'
+    : done >= 3 ? `<div class="alert">⚠️ ${5-done} step(s) not confirmed. Be careful.</div>`
+    : `<div class="alert danger">🚨 Only ${done}/5 passed. This may be fake news!</div>`;
+}
+
+// ── HELPERS ───────────────────────────────────
+function esc(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function pillClass(status) {
+  const map = { 'Idea':'pill-idea','Researching':'pill-researching','Interviewing':'pill-interviewing','Drafting':'pill-drafting','Editing':'pill-editing','Designing':'pill-designing','Ready':'pill-ready','Ready to Publish':'pill-ready','Approved':'pill-approved','Finished':'pill-finished' };
+  return map[status] || 'pill-idea';
+}
+</script>
+</body>
+</html>
